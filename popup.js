@@ -42,6 +42,11 @@ const autoClickCheckbox = document.getElementById("autoClick");
 const debugModeCheckbox = document.getElementById("debugMode");
 const panicModifierSelect = document.getElementById("panicModifier");
 const panicKeySelect = document.getElementById("panicKey");
+const autoNextCheckbox = document.getElementById("autoNext");
+const autoSubmitCheckbox = document.getElementById("autoSubmit");
+const minConfidenceRange = document.getElementById("minConfidence");
+const confValueSpan = document.getElementById("confValue");
+const courseContextEl = document.getElementById("courseContext");
 
 let realKey = "";
 
@@ -83,7 +88,7 @@ async function loadModelsForProvider(provider, apiKey, selectedModel = "") {
 }
 
 if (apiKeyInput && saveBtn) {
-    chrome.storage.sync.get(["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator", "autoClick", "debugMode", "panicModifier", "panicKey"], (res) => {
+    chrome.storage.sync.get(["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator", "autoClick", "debugMode", "panicModifier", "panicKey", "autoNext", "autoSubmit", "minConfidence"], (res) => {
         if (res.API_KEY) {
             realKey = res.API_KEY;
             apiKeyInput.value = "•".repeat(Math.min(realKey.length, 20));
@@ -97,10 +102,20 @@ if (apiKeyInput && saveBtn) {
         if (res.debugMode !== undefined) debugModeCheckbox.checked = res.debugMode;
         if (res.panicModifier) panicModifierSelect.value = res.panicModifier;
         if (res.panicKey) panicKeySelect.value = res.panicKey;
+        if (res.autoNext !== undefined) autoNextCheckbox.checked = res.autoNext;
+        if (res.autoSubmit !== undefined) autoSubmitCheckbox.checked = res.autoSubmit;
+        if (res.minConfidence !== undefined) {
+            minConfidenceRange.value = res.minConfidence;
+            confValueSpan.textContent = res.minConfidence;
+        }
 
         if (res.API_KEY) {
             loadModelsForProvider(res.provider || "openai", res.API_KEY, res.selectedModel);
         }
+    });
+
+    chrome.storage.local.get(["courseContext"], (res) => {
+        if (res.courseContext) courseContextEl.value = res.courseContext;
     });
 
     providerSelect.addEventListener("change", () => {
@@ -118,6 +133,10 @@ if (apiKeyInput && saveBtn) {
         outputSpan.textContent = "Pobrano modele!";
     });
 
+    minConfidenceRange.addEventListener("input", () => {
+        confValueSpan.textContent = parseFloat(minConfidenceRange.value).toFixed(2);
+    });
+
     saveBtn.addEventListener("click", () => {
         const entered = apiKeyInput.value.trim();
         const API_KEY = entered.includes("•") ? realKey : entered;
@@ -129,11 +148,16 @@ if (apiKeyInput && saveBtn) {
         const debugMode = debugModeCheckbox ? debugModeCheckbox.checked : false;
         const panicModifier = panicModifierSelect ? panicModifierSelect.value : "none";
         const panicKey = panicKeySelect ? panicKeySelect.value : "F4";
+        const autoNext = autoNextCheckbox ? autoNextCheckbox.checked : true;
+        const autoSubmit = autoSubmitCheckbox ? autoSubmitCheckbox.checked : false;
+        const minConfidence = parseFloat(minConfidenceRange.value) || 0.75;
 
-        chrome.storage.sync.set({ API_KEY, extraInstructions, provider, selectedModel, hideIndicator, autoClick, debugMode, panicModifier, panicKey }, () => {
+        chrome.storage.sync.set({ API_KEY, extraInstructions, provider, selectedModel, hideIndicator, autoClick, debugMode, panicModifier, panicKey, autoNext, autoSubmit, minConfidence }, () => {
             realKey = API_KEY;
             apiKeyInput.value = API_KEY ? "•".repeat(Math.min(API_KEY.length, 20)) : "";
             if (outputSpan) outputSpan.textContent = "Zapisano!";
         });
+
+        chrome.storage.local.set({ courseContext: courseContextEl.value.trim() });
     });
 }

@@ -1,313 +1,217 @@
-async function getSettings() {
-    return new Promise((resolve) => {
-        try {
-            if (!chrome.runtime?.id) {
-                resolve({});
-                return;
-            }
-            chrome.storage.sync.get(
-                ["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator", "autoClick", "debugMode", "panicModifier", "panicKey"],
-                (res) => {
-                    if (chrome.runtime.lastError) {
-                        resolve({});
-                    } else {
-                        resolve(res || {});
-                    }
-                }
-            );
-        } catch (e) {
-            resolve({});
-        }
-    });
+/* MoodleAISolver — Kisii University fork */
+let S = null, destroyed = false, running = false;
+const DWELL = [3500, 14000];
+
+const port = chrome.runtime.connect({ name: "keepalive" });
+setInterval(() => { try { port.postMessage({ ping: 1 }); } catch {} }, 20000);
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const jitter = () => sleep(DWELL[0] + Math.random() * (DWELL[1] - DWELL[0]));
+
+function getSettings() {
+  return new Promise(res => {
+    if (!chrome.runtime?.id) return res({});
+    chrome.storage.sync.get(
+      ["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator",
+       "autoClick", "debugMode", "panicModifier", "panicKey", "autoNext", "autoSubmit", "minConfidence"],
+      r => res(chrome.runtime.lastError ? {} : r || {})
+    );
+  });
 }
 
-let isDestroyed = false;
+/* ---------- status pill ---------- */
+let pill = null;
+function mountPill() {
+  if (S.hideIndicator) return;
+  pill = document.createElement("div");
+  pill.id = "moodle-solver-indicator";
+  Object.assign(pill.style, {
+    position: "fixed", bottom: "15px", right: "15px", width: "10px", height: "10px",
+    borderRadius: "50%", background: "#777", zIndex: 999999,
+    boxShadow: "0 0 6px rgba(0,0,0,.5)", transition: "background-color .3s", cursor: "pointer"
+  });
+  pill.title = "Idle";
+  pill.onclick = () => pill.remove();
+  document.body.appendChild(pill);
+}
+const COLORS = { loading: "#f39c12", ready: "#2ecc71", uncertain: "#3498db", error: "#e74c3c" };
+function setStatus(k) { if (pill && !destroyed) pill.style.background = COLORS[k] || "#777"; }
 
-function selfDestruct(debug) {
-    if (isDestroyed) return;
-    isDestroyed = true;
+function selfDestruct() {
+  if (destroyed) return;
+  destroyed = true;
+  pill?.remove();
+  console.clear();
+  console.log("Starting Moodle session keep-alive.");
+}
 
-    const indicator = document.getElementById("moodle-solver-indicator");
-    if (indicator) indicator.remove();
+/* ---------- parsing ---------- */
+function optionText(input) {
+  const lbl = input.closest("label") ||
+    (input.id && document.querySelector(`label[for="${CSS.escape(input.id)}"]`));
+  const raw = lbl ? lbl.textContent : (input.parentElement?.textContent || "");
+  return raw.replace(/\s+/g, " ").trim();
+}
 
-    
-    if (debug) {
-        console.clear();
-        console.log("%c[Moodle Solver] Self-destruct executed. All traces removed.", "color: red; font-weight: bold;");
-        
-        if (typeof systemLog === "function") {
-            systemLog();
-        } else {
-            console.log("Starting Moodle session keep-alive.");
-        }
+function parseQuestions() {
+  const nodes = [...document.querySelectorAll(".que, [id^='question-']")];
+  const out = [];
+  for (const q of nodes) {
+    const stem = q.querySelector(".qtext")?.textContent?.replace(/\s+/g, " ").trim();
+    if (!stem) continue;
+    const radio = [...q.querySelectorAll("input[type=radio]")];
+    const check = [...q.querySelectorAll("input[type=checkbox]")];
+    const text = [...q.querySelectorAll("input[type=text]")].filter(i => /_answer|shortanswer/.test(i.name + i.className));
+    const sel = [...q.querySelectorAll("select")];
+    const area = q.querySelector("textarea");
+
+    if (radio.length) out.push({ q, stem, type: "single", inputs: radio });
+    else if (check.length) out.push({ q, stem, type: "multi", inputs: check });
+    else if (area) out.push({ q, stem, type: "essay", inputs: [area] });
+    else if (text.length) out.push({ q, stem, type: "short", inputs: text });
+    else if (sel.length) out.push({ q, stem, type: "match", inputs: sel });
+    else out.push({ q, stem, type: "unknown", inputs: [] });
+  }
+  return out;
+}
+
+function timeLeft() {
+  const el = document.querySelector("#quiz-timer, [data-region='quiz-timer'], .timer");
+  if (!el) return null;
+  const m = (el.textContent || "").match(/(\d+):(\d{2})(?::(\d{2}))?/);
+  if (!m) return null;
+  return m[3] !== undefined ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2];
+}
+
+/* ---------- applying ---------- */
+function fire(el) {
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function apply(item, res) {
+  if (item.type === "single") {
+    const el = item.inputs[Number(res.choice) - 1];
+    if (!el) return false;
+    el.click();
+    return true;
+  }
+  if (item.type === "multi") {
+    const picks = Array.isArray(res.choice) ? res.choice : [res.choice];
+    let hit = false;
+    for (const n of picks) { const el = item.inputs[Number(n) - 1]; if (el) { el.click(); hit = true; } }
+    return hit;
+  }
+  if (item.type === "short" || item.type === "essay") {
+    if (!res.answer_text) return false;
+    item.inputs[0].value = res.answer_text;
+    fire(item.inputs[0]);
+    return true;
+  }
+  if (item.type === "match") {
+    const picks = Array.isArray(res.choice) ? res.choice : [];
+    let hit = false;
+    item.inputs.forEach((sel, i) => {
+      if (!picks[i]) return;
+      sel.selectedIndex = Number(picks[i]);
+      fire(sel);
+      hit = true;
+    });
+    return hit;
+  }
+  return false;
+}
+
+/* ---------- page flow ---------- */
+async function solvePage() {
+  const items = parseQuestions();
+  if (!items.length) return false;
+  setStatus("loading");
+  let answered = 0;
+
+  for (const item of items) {
+    if (destroyed) break;
+    const t = timeLeft();
+    if (t !== null && t < 45) break;
+
+    const res = await chrome.runtime.sendMessage({
+      type: "ask",
+      payload: { stem: item.stem, type: item.type, options: item.inputs.map(optionText) }
+    });
+
+    if (!res || res.error) { setStatus("error"); continue; }
+
+    const floor = Number(S.minConfidence ?? 0.75);
+    if (res.confidence >= floor && apply(item, res)) {
+      answered++;
+      setStatus("ready");
+    } else {
+      setStatus("uncertain");
     }
+    await jitter();
+  }
+  return answered > 0;
 }
 
-async function getSettings() {
-    return new Promise((resolve) => {
-        try {
-            if (!chrome.runtime?.id) {
-                resolve({});
-                return;
-            }
-            chrome.storage.sync.get(
-                ["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator", "autoClick", "debugMode", "panicModifier", "panicKey"],
-                (res) => {
-                    if (chrome.runtime.lastError) {
-                        resolve({});
-                    } else {
-                        resolve(res || {});
-                    }
-                }
-            );
-        } catch (e) {
-            resolve({});
-        }
-    });
+async function advance() {
+  const next = document.querySelector("#id_next, input[name='next'], button[name='next']");
+  if (next) { next.click(); return; }
+  const fin = document.querySelector("#id_submitbutton, input[name='finishattempt'], button[name='finishattempt']");
+  if (!fin) {
+    const all = [...document.querySelectorAll("button, input, a")]
+      .find(e => /submit all and finish/i.test((e.textContent || "") + (e.value || "")));
+    if (all) { all.click(); await sleep(1200); confirmDialog(); }
+    return;
+  }
+  fin.click();
+  await sleep(1200);
+  confirmDialog();
 }
 
-function selfDestruct(debug) {
-    if (isDestroyed) return;
-    isDestroyed = true;
-
-    const indicator = document.getElementById("moodle-solver-indicator");
-    if (indicator) indicator.remove();
-    
-    if (debug) {
-        console.clear();
-        console.log("%c[Moodle Solver] Self-destruct executed. All traces removed.", "color: red; font-weight: bold;");
-        
-        if (typeof systemLog === "function") {
-            systemLog();
-        } else {
-            console.log("Starting Moodle session keep-alive.");
-        }
-    }
+function confirmDialog() {
+  const btn = document.querySelector(
+    ".modal-footer button.btn-primary, .moodle-dialogue-bd button, button[data-action='save'], .confirmation-buttons button"
+  );
+  btn?.click();
 }
 
-getSettings().then(settings => {
-    const DEBUG = settings.debugMode === true;
-    const pMod = settings.panicModifier || "none";
-    const pKey = settings.panicKey || "F4";
+function startButton() {
+  return [...document.querySelectorAll("button, input[type=submit]")].find(e =>
+    /attempt quiz now|re-attempt quiz|continue your attempt|continue the last attempt/i
+      .test((e.textContent || "") + (e.value || "")));
+}
 
-    if (DEBUG) console.log("[Moodle Solver] Initialized. Panic shortcut set to:", pMod, "+", pKey);
+/* ---------- boot ---------- */
+async function main() {
+  S = await getSettings();
+  if (!S.API_KEY || destroyed) return;
 
-    document.addEventListener("keydown", e => {
-        let modifierMatch = true;
+  const sb = startButton();
+  if (sb) { await sleep(700 + Math.random() * 2000); sb.click(); return; }
 
-        if (pMod === "ctrl") modifierMatch = e.ctrlKey && !e.shiftKey && !e.altKey;
-        else if (pMod === "alt") modifierMatch = !e.ctrlKey && !e.shiftKey && e.altKey;
-        else if (pMod === "shift") modifierMatch = !e.ctrlKey && e.shiftKey && !e.altKey;
-        else if (pMod === "ctrl+alt") modifierMatch = e.ctrlKey && !e.shiftKey && e.altKey;
-        else if (pMod === "ctrl+shift") modifierMatch = e.ctrlKey && e.shiftKey && !e.altKey;
-        else if (pMod === "alt+shift") modifierMatch = !e.ctrlKey && e.shiftKey && e.altKey;
-        else if (pMod === "ctrl+alt+shift") modifierMatch = e.ctrlKey && e.shiftKey && e.altKey;
-        else if (pMod === "none") modifierMatch = !e.ctrlKey && !e.shiftKey && !e.altKey;
+  if (!document.querySelector(".que, [id^='question-']")) return;
+  if (running) return;
+  running = true;
+  mountPill();
 
-        const keyMatch = (e.code === pKey || e.key === pKey || e.key.toUpperCase() === pKey.toUpperCase());
+  try {
+    const did = await solvePage();
+    if (did && S.autoNext) await advance();
+    else if (did && S.autoSubmit) await advance();
+  } finally {
+    running = false;
+  }
+}
 
-        if (modifierMatch && keyMatch) {
-            e.preventDefault();
-            if (DEBUG) console.log("[Moodle Solver] Panic shortcut triggered!");
-            selfDestruct(DEBUG);
-        }
-    });
+document.addEventListener("keydown", e => {
+  if (!S) return;
+  const mod = S.panicModifier || "none";
+  const wantCtrl = mod.includes("ctrl"), wantAlt = mod.includes("alt"), wantShift = mod.includes("shift");
+  if (e.ctrlKey === wantCtrl && e.altKey === wantAlt && e.shiftKey === wantShift &&
+      (e.code === (S.panicKey || "F4") || e.key === (S.panicKey || "F4"))) {
+    e.preventDefault();
+    selfDestruct();
+  }
 });
 
-async function init() {
-    const settings = await getSettings();
-    const DEBUG = settings.debugMode === true;
-
-    if (isDestroyed || !settings.API_KEY) return;
-
-    const answers = [...document.querySelectorAll('[id]')]
-        .filter(e => /^q\d+:\d+_answer\d+$/.test(e.id));
-    const questionParagraph = document.querySelector('.qtext');
-
-    if (answers.length === 0 || !questionParagraph) {
-        if (DEBUG) console.log("[Moodle Solver] Not a Moodle quiz page. Staying idle.");
-        return;
-    }
-
-    if (DEBUG) console.log("[Moodle Solver] Moodle quiz detected! Found answers:", answers.length);
-
-    let statusIndicator = null;
-    if (!settings.hideIndicator) {
-        statusIndicator = document.createElement("div");
-        statusIndicator.id = "moodle-solver-indicator";
-        statusIndicator.style.position = "fixed";
-        statusIndicator.style.bottom = "15px";
-        statusIndicator.style.right = "15px";
-        statusIndicator.style.width = "10px";
-        statusIndicator.style.height = "10px";
-        statusIndicator.style.borderRadius = "50%";
-        statusIndicator.style.backgroundColor = "#777";
-        statusIndicator.style.zIndex = "999999";
-        statusIndicator.style.boxShadow = "0 0 6px rgba(0,0,0,0.5)";
-        statusIndicator.style.transition = "background-color 0.3s ease";
-        statusIndicator.style.cursor = "pointer";
-        statusIndicator.title = "Moodle Solver: Bezczynny";
-        
-        statusIndicator.addEventListener("click", () => statusIndicator.remove());
-        document.body.appendChild(statusIndicator);
-    }
-
-    function setStatus(state) {
-        if (!statusIndicator || isDestroyed) return;
-        switch (state) {
-            case "loading":
-                statusIndicator.style.backgroundColor = "#f39c12";
-                statusIndicator.title = "Moodle Solver: Przetwarzanie...";
-                break;
-            case "ready":
-                statusIndicator.style.backgroundColor = "#2ecc71";
-                statusIndicator.title = "Moodle Solver: Gotowe (Pewne)";
-                break;
-            case "uncertain":
-                statusIndicator.style.backgroundColor = "#3498db";
-                statusIndicator.title = "Moodle Solver: AI niepewne (Zwrócono 0)";
-                break;
-            case "error":
-                statusIndicator.style.backgroundColor = "#e74c3c";
-                statusIndicator.title = "Moodle Solver: Błąd techniczny!";
-                break;
-            default:
-                statusIndicator.style.backgroundColor = "#777";
-        }
-    }
-
-    async function askAI(prompt, systemPrompt = "") {
-        setStatus("loading");
-        if (DEBUG) console.log("[Moodle Solver] Sending request to provider:", settings.provider, "Model:", settings.selectedModel);
-        
-        try {
-            let resData = "";
-            if (settings.provider === "gemini") {
-                const modelToUse = settings.selectedModel || "gemini-2.0-flash";
-                const res = await fetch(
-                    `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${settings.API_KEY}`,
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ contents: [{ parts: [{ text: `${systemPrompt}\n\n${prompt}` }] }] })
-                    }
-                );
-                const data = await res.json();
-                if (DEBUG) console.log("[Moodle Solver] Gemini raw response:", data);
-                resData = data.candidates[0].content.parts[0].text.trim();
-
-            } else if (settings.provider === "groq") {
-                const modelToUse = settings.selectedModel || "llama-3.1-8b-instant";
-                const res = await fetch(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "Authorization": `Bearer ${settings.API_KEY.trim()}`
-                        },
-                        body: JSON.stringify({
-                            model: modelToUse,
-                            messages: [
-                                { role: "system", content: systemPrompt },
-                                { role: "user", content: prompt }
-                            ],
-                            max_tokens: 1000,
-                            temperature: 0.5
-                        })
-                    }
-                );
-                const data = await res.json();
-                if (DEBUG) console.log("[Moodle Solver] Groq raw response:", data);
-                resData = data.choices[0].message.content.trim();
-
-            } else {
-                const modelToUse = settings.selectedModel || "gpt-3.5-turbo";
-                const res = await fetch("https://api.openai.com/v1/chat/completions", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${settings.API_KEY.trim()}`
-                    },
-                    body: JSON.stringify({
-                        model: modelToUse,
-                        messages: [
-                            { role: "system", content: systemPrompt },
-                            { role: "user", content: prompt }
-                        ],
-                        max_tokens: 1000,
-                        temperature: 0.5
-                    })
-                });
-                const data = await res.json();
-                if (DEBUG) console.log("[Moodle Solver] OpenAI raw response:", data);
-                resData = data.choices[0].message.content.trim();
-            }
-
-            if (DEBUG) console.log("[Moodle Solver] Parsed AI answer:", resData);
-            return resData;
-        } catch (err) {
-            if (DEBUG) console.error("[Moodle Solver] AI Request Error:", err);
-            setStatus("error");
-            return null;
-        }
-    }
-
-    const parents = [...document.querySelectorAll('[id]')]
-        .filter(e => /^q\d+:\d+_answer\d+_label$/.test(e.id));
-
-    if (parents.length > 0) {
-        const answersTexts = parents.flatMap(p => [...p.querySelectorAll("div > p")]).map(p => p.textContent.trim());
-        const questionText = questionParagraph.textContent.trim();
-        const ansString = answersTexts.map((ans, i) => `Answer ${i + 1}: ${ans}`).join('\n');
-
-        if (DEBUG) console.log("[Moodle Solver] Question text:", questionText);
-        if (DEBUG) console.log("[Moodle Solver] Answers parsed:", answersTexts);
-
-        const prompt = `You are an automated assistant taking a quiz. Choose the best matching answer.\n\n${settings.extraInstructions}\n\nQuestion:\n${questionText}\n\n${ansString}`;
-
-        let correctAnswer = await askAI(prompt, "Respond ONLY with a single digit: 1, 2, 3, or 4 if you know the answer. If you are completely unsure, respond ONLY with 0. Do not write anything else.");
-
-        if (!correctAnswer) {
-            setStatus("error");
-            return;
-        }
-
-        correctAnswer = correctAnswer.trim();
-
-        if (correctAnswer === "0") {
-            if (DEBUG) console.log("[Moodle Solver] AI returned 0 (Uncertain). Skipping click.");
-            setStatus("uncertain");
-            return;
-        }
-
-        if (/^[1-4]$/.test(correctAnswer)) {
-            setStatus("ready");
-            const index = parseInt(correctAnswer) - 1;
-
-            if (!isNaN(index) && answers[index]) {
-                if (DEBUG) console.log("[Moodle Solver] Selecting answer index:", index, "(Option", correctAnswer, ")");
-                if (settings.autoClick) {
-                    answers[index].click();
-                    if (DEBUG) console.log("[Moodle Solver] Auto-clicked answer successfully.");
-                } else {
-                    const enterHandler = e => {
-                        if (isDestroyed) return;
-                        if (e.key === "Enter") {
-                            if (DEBUG) console.log("[Moodle Solver] Enter pressed. Clicking answer.");
-                            answers[index].click();
-                        }
-                    };
-                    document.addEventListener("keydown", enterHandler);
-                }
-            }
-        } else {
-            if (DEBUG) console.warn("[Moodle Solver] AI returned invalid format:", correctAnswer);
-            setStatus("error");
-        }
-    }
-}
-
-setTimeout(() => {
-    init();
-}, 0);
+main();

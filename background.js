@@ -1,0 +1,92 @@
+const PROMPTS = {
+  system:
+    "You answer university exam questions. Reply with STRICT JSON only, no prose, no markdown fences. " +
+    "Shape: {\"choice\":<number or array>, \"answer_text\":\"<string>\", \"confidence\":<0..1>}. " +
+    "For single-answer questions choice is the 1-based option number. For multi-select it is an array of numbers. " +
+    "For short answer or essay, set answer_text and choice to 0. If genuinely unsure, choice 0 and confidence below 0.4."
+};
+
+function buildPrompt(p) {
+  const opts = p.options.map((t, i) => `${i + 1}. ${t}`).join("\n");
+  return [
+    p.extra ? `Course/lecturer context: ${p.extra}` : "",
+    p.context ? `Reference material:\n${p.context}` : "",
+    `Question type: ${p.type}`,
+    `Question:\n${p.stem}`,
+    opts ? `Options:\n${opts}` : ""
+  ].filter(Boolean).join("\n\n");
+}
+
+async function callOpenAICompatible(base, key, model, prompt) {
+  const r = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.trim()}` },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "system", content: PROMPTS.system }, { role: "user", content: prompt }],
+      temperature: 0.2,
+      max_tokens: 700,
+      response_format: { type: "json_object" }
+    })
+  });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return (await r.json()).choices[0].message.content;
+}
+
+async function callGemini(key, model, prompt) {
+  const r = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key.trim()}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `${PROMPTS.system}\n\n${prompt}` }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+      })
+    }
+  );
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  const j = await r.json();
+  return j.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+}
+
+function parseJson(raw) {
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch { return null; }
+}
+
+async function ask(p) {
+  const s = await chrome.storage.sync.get(["API_KEY", "provider", "selectedModel", "extraInstructions"]);
+  const ctx = await chrome.storage.local.get(["courseContext"]);
+  if (!s.API_KEY) return { error: "no-key" };
+
+  const prompt = buildPrompt({ ...p, extra: s.extraInstructions, context: ctx.courseContext });
+  const model = s.selectedModel || (s.provider === "gemini" ? "gemini-2.0-flash" : s.provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini");
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const raw = s.provider === "gemini"
+        ? await callGemini(s.API_KEY, model, prompt)
+        : await callOpenAICompatible(
+            s.provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1",
+            s.API_KEY, model, prompt);
+
+      const j = parseJson(raw);
+      if (!j) throw new Error("unparseable");
+      return {
+        choice: j.choice ?? 0,
+        answer_text: (j.answer_text ?? "").toString(),
+        confidence: Math.max(0, Math.min(1, Number(j.confidence) || 0))
+      };
+    } catch (e) {
+      if (attempt === 2) return { error: String(e) };
+      await new Promise(r => setTimeout(r, 900 * 2 ** attempt));
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+  if (msg?.type === "ask") { ask(msg.payload).then(reply); return true; }
+});
+chrome.runtime.onConnect.addListener(p => p.onMessage.addListener(() => {}));

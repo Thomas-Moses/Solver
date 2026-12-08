@@ -125,6 +125,25 @@
                     <label for="debugMode" style="cursor: pointer; font-size: 12px;">Włącz Debug Mode (konsola)</label>
                 </div>
 
+                <div class="row">
+                    <input type="checkbox" id="autoNext" checked style="width: auto; cursor: pointer;" />
+                    <label for="autoNext" style="cursor: pointer; font-size: 12px;">Auto-advance pages</label>
+                </div>
+
+                <div class="row">
+                    <input type="checkbox" id="autoSubmit" style="width: auto; cursor: pointer;" />
+                    <label for="autoSubmit" style="cursor: pointer; font-size: 12px;">Auto-submit at the end</label>
+                </div>
+
+                <label style="font-size: 12px; margin-top: 2px;">Confidence floor</label>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <input type="range" id="minConfidence" min="0.3" max="0.95" step="0.05" value="0.75" style="flex: 1;" />
+                    <span id="confValue" style="font-size: 11px; color: #aaa; min-width: 40px;">0.75</span>
+                </div>
+
+                <label style="font-size: 12px; margin-top: 2px;">Course context</label>
+                <textarea id="courseContext" rows="4" placeholder="Paste unit notes / key terms"></textarea>
+
                 <label style="font-size: 12px; margin-top: 2px;">Skrót ewakuacyjny (Self-Destruct):</label>
                 <div style="display: flex; gap: 4px;">
                     <select id="panicModifier" style="flex: 1; font-size: 11px;">
