@@ -9,6 +9,8 @@
   Features advanced anti-detection mechanisms, customizable panic protocols, and multi-AI provider support.
 </p>
 
+> **This is a fork of the original [lopeklol/MoodleAISolver](https://github.com/lopeklol/MoodleAISolver), not a rewrite.**
+
 ---
 
 ## Features
