@@ -26,8 +26,8 @@ chrome.storage.local.get(["userNote"], (res) => {
 
 noteInput.addEventListener("input", () => {
     chrome.storage.local.set({ userNote: noteInput.value });
-    noteStatus.textContent = "Zapisano zmiany...";
-    setTimeout(() => { noteStatus.textContent = "Zapisano lokalnie"; }, 1000);
+    noteStatus.textContent = "Saving changes...";
+    setTimeout(() => { noteStatus.textContent = "Saved locally"; }, 1000);
 });
 
 const apiKeyInput = document.getElementById("apiKey");
@@ -51,7 +51,7 @@ const courseContextEl = document.getElementById("courseContext");
 let realKey = "";
 
 async function loadModelsForProvider(provider, apiKey, selectedModel = "") {
-    modelSelect.innerHTML = '<option value="">Ładowanie modeli...</option>';
+    modelSelect.innerHTML = '<option value="">Loading models...</option>';
     let models = [];
     try {
         if (provider === "openai") {
@@ -72,7 +72,7 @@ async function loadModelsForProvider(provider, apiKey, selectedModel = "") {
 
         modelSelect.innerHTML = "";
         if (models.length === 0) {
-            modelSelect.innerHTML = '<option value="">Brak modeli</option>';
+            modelSelect.innerHTML = '<option value="">No models found</option>';
             return;
         }
         models.forEach(m => {
@@ -83,7 +83,7 @@ async function loadModelsForProvider(provider, apiKey, selectedModel = "") {
             modelSelect.appendChild(opt);
         });
     } catch (e) {
-        modelSelect.innerHTML = '<option value="">Błąd pobierania</option>';
+        modelSelect.innerHTML = '<option value="">Error fetching models</option>';
     }
 }
 
@@ -126,11 +126,11 @@ if (apiKeyInput && saveBtn) {
         const entered = apiKeyInput.value.trim();
         const currentKey = entered.includes("•") ? realKey : entered;
         if (!currentKey) {
-            outputSpan.textContent = "Najpierw wpisz klucz!";
+            outputSpan.textContent = "Enter your API key first!";
             return;
         }
         loadModelsForProvider(providerSelect.value, currentKey);
-        outputSpan.textContent = "Pobrano modele!";
+        outputSpan.textContent = "Models fetched!";
     });
 
     minConfidenceRange.addEventListener("input", () => {
@@ -155,7 +155,7 @@ if (apiKeyInput && saveBtn) {
         chrome.storage.sync.set({ API_KEY, extraInstructions, provider, selectedModel, hideIndicator, autoClick, debugMode, panicModifier, panicKey, autoNext, autoSubmit, minConfidence }, () => {
             realKey = API_KEY;
             apiKeyInput.value = API_KEY ? "•".repeat(Math.min(API_KEY.length, 20)) : "";
-            if (outputSpan) outputSpan.textContent = "Zapisano!";
+            if (outputSpan) outputSpan.textContent = "Saved!";
         });
 
         chrome.storage.local.set({ courseContext: courseContextEl.value.trim() });

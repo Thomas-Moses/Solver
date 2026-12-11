@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pl">
+<html lang="en">
     <head>
         <meta charset="UTF-8">
         <style>
@@ -84,45 +84,45 @@
             <h3 id="coverTitle" title="Notepad">Quick Notepad</h3>
 
             <div id="coverContent">
-                <textarea id="noteInput" placeholder="Wpisz szybką notatkę..."></textarea>
-                <span id="noteStatus" style="font-size: 11px; color: #888;">Zapisano lokalnie</span>
+                <textarea id="noteInput" placeholder="Type a quick note..."></textarea>
+                <span id="noteStatus" style="font-size: 11px; color: #888;">Saved locally</span>
             </div>
 
             <div id="secretPanel">
-                <label for="provider">Provider AI:</label>
+                <label for="provider">AI Provider:</label>
                 <select id="provider">
                     <option value="openai">OpenAI</option>
                     <option value="gemini">Gemini</option>
                     <option value="groq">Groq</option>
                 </select>
 
-                <label for="apiKey">Klucz API:</label>
-                <input id="apiKey" placeholder="Wklej klucz API..." />
+                <label for="apiKey">API Key:</label>
+                <input id="apiKey" placeholder="Paste API key..." />
 
-                <label for="modelSelect">Model AI:</label>
+                <label for="modelSelect">AI Model:</label>
                 <div style="display: flex; gap: 4px;">
                     <select id="modelSelect" style="flex: 1;">
-                        <option value="">Najpierw zapisz klucz / pobierz modele</option>
+                        <option value="">Enter key first / fetch models</option>
                     </select>
-                    <button id="fetchModels" style="padding: 6px 10px;" title="Pobierz listę modeli">🔄</button>
+                    <button id="fetchModels" style="padding: 6px 10px;" title="Fetch model list">🔄</button>
                 </div>
 
-                <label for="more">Dodatkowe instrukcje:</label>
-                <textarea id="more" placeholder="Dodatkowe instrukcje..." style="min-height: 35px;"></textarea>
+                <label for="more">Extra instructions:</label>
+                <textarea id="more" placeholder="Extra instructions..." style="min-height: 35px;"></textarea>
 
                 <div class="row">
                     <input type="checkbox" id="autoClick" style="width: auto; cursor: pointer;" />
-                    <label for="autoClick" style="cursor: pointer; font-size: 12px;">Auto-Click (bez Entera)</label>
+                    <label for="autoClick" style="cursor: pointer; font-size: 12px;">Auto-Click (no Enter needed)</label>
                 </div>
 
                 <div class="row">
                     <input type="checkbox" id="hideIndicator" style="width: auto; cursor: pointer;" />
-                    <label for="hideIndicator" style="cursor: pointer; font-size: 12px;">Ukryj kropkę stanu</label>
+                    <label for="hideIndicator" style="cursor: pointer; font-size: 12px;">Hide status dot</label>
                 </div>
 
                 <div class="row">
                     <input type="checkbox" id="debugMode" style="width: auto; cursor: pointer;" />
-                    <label for="debugMode" style="cursor: pointer; font-size: 12px;">Włącz Debug Mode (konsola)</label>
+                    <label for="debugMode" style="cursor: pointer; font-size: 12px;">Enable Debug Mode (console)</label>
                 </div>
 
                 <div class="row">
@@ -144,10 +144,10 @@
                 <label style="font-size: 12px; margin-top: 2px;">Course context</label>
                 <textarea id="courseContext" rows="4" placeholder="Paste unit notes / key terms"></textarea>
 
-                <label style="font-size: 12px; margin-top: 2px;">Skrót ewakuacyjny (Self-Destruct):</label>
+                <label style="font-size: 12px; margin-top: 2px;">Self-Destruct shortcut:</label>
                 <div style="display: flex; gap: 4px;">
                     <select id="panicModifier" style="flex: 1; font-size: 11px;">
-                        <option value="none">Brak (sam klawisz)</option>
+                        <option value="none">None (key only)</option>
                         <option value="ctrl">Ctrl</option>
                         <option value="alt">Alt</option>
                         <option value="shift">Shift</option>
@@ -166,7 +166,7 @@
                 </div>
 
                 <span id="output"></span>
-                <button id="save">Zapisz ustawienia</button>
+                <button id="save">Save settings</button>
             </div>
         </main>
         <script src="popup.js"></script>

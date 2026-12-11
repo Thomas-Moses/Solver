@@ -47,7 +47,7 @@ git clone https://github.com/lopeklol/MoodleAISolver.git
 3. Select your preferred AI **Provider** (OpenAI, Gemini, or Groq).
 4. Paste your **API Key** and click the refresh button (`🔄`) to load and select your desired AI model.
 5. Customize your settings (Auto-Click, Indicator visibility, Debug mode, and custom Self-Destruct panic keybinds).
-6. Click **Zapisz ustawienia (Save settings)**.
+6. Click **Save settings**.
 
 ---
 
