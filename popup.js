@@ -1,244 +1,346 @@
-const apiKeyInput = document.getElementById("apiKey");
-const moreInput = document.getElementById("more");
-const saveBtn = document.getElementById("save");
-const outputSpan = document.getElementById("output");
-const providerSelect = document.getElementById("provider");
-const modelSelect = document.getElementById("modelSelect");
-const hideIndicatorCheckbox = document.getElementById("hideIndicator");
-const autoClickCheckbox = document.getElementById("autoClick");
-const debugModeCheckbox = document.getElementById("debugMode");
-const panicModifierSelect = document.getElementById("panicModifier");
-const panicKeySelect = document.getElementById("panicKey");
-const autoNextCheckbox = document.getElementById("autoNext");
-const autoSubmitCheckbox = document.getElementById("autoSubmit");
-const disarmAfterCheckbox = document.getElementById("disarmAfter");
-const minConfidenceRange = document.getElementById("minConfidence");
-const cfValSpan = document.getElementById("cfVal");
-const chipEl = document.getElementById("chip");
-const armBtn = document.getElementById("armBtn");
-const stateLineEl = document.getElementById("stateLine");
-const testBtn = document.getElementById("testBtn");
-const testOutEl = document.getElementById("testOut");
-const diagLineEl = document.getElementById("diagLine");
-const advBtn = document.getElementById("advBtn");
-const advBodyEl = document.getElementById("advBody");
+const $ = (id) => document.getElementById(id);
 
-let realKey = "";
+const armBtn = $("armBtn");
+const armLabel = $("armLabel");
+const armIcon = $("armIcon");
+const chip = $("chip");
+const chipText = $("chipText");
+const saved = $("saved");
+const savedText = $("savedText");
+const apiKeyInput = $("apiKey");
+const providerSelect = $("provider");
+const modelSelect = $("modelSelect");
+const diagLineEl = $("diagLine");
+
+// Reflect the registered Chrome extension command rather than showing a hard-coded shortcut.
+if (chrome.commands?.getAll) {
+  chrome.commands.getAll((commands) => {
+    const shortcut = commands.find((command) => command.name === "toggle-solver")?.shortcut;
+    $("shortcutValue").textContent = shortcut || "Set in Chrome";
+  });
+}
+
 let armed = false;
 let runState = "idle";
+let realKey = "";
+let keyVisible = false;
+let saveTimer = null;
+let flashTimer = null;
+let modelRequest = 0;
+
+function flashSaved(message = "Settings saved", isError = false) {
+  savedText.textContent = message;
+  saved.style.color = isError ? "#bd2d2d" : "#147a4a";
+  saved.classList.add("show");
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => saved.classList.remove("show"), 2200);
+}
+
+async function persist(syncValues = null, localValues = null) {
+  try {
+    if (syncValues) await chrome.storage.sync.set(syncValues);
+    if (localValues) await chrome.storage.local.set(localValues);
+    flashSaved();
+  } catch (error) {
+    console.error("Could not save Moodle Solver settings:", error);
+    flashSaved("Could not save settings", true);
+  }
+}
+
+function debounce(fn, delay = 350) {
+  return (...args) => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => fn(...args), delay);
+  };
+}
+
+function paintToggle(button, isOn) {
+  button.setAttribute("aria-pressed", String(Boolean(isOn)));
+}
+
+function bindToggle(button, storageKey, toStoredValue = (value) => value) {
+  button.addEventListener("click", () => {
+    const isOn = button.getAttribute("aria-pressed") !== "true";
+    paintToggle(button, isOn);
+    void persist({ [storageKey]: toStoredValue(isOn) });
+  });
+}
 
 async function refreshDiag() {
-    if (!diagLineEl) return;
-    try {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        let host = "", path = "";
-        try { const u = new URL(tab?.url || ""); host = u.host; path = u.pathname; } catch {}
-        const injectsHere = host === "elearning.kisiiuniversity.ac.ke" && path.startsWith("/mod/quiz/");
-        let diag = null;
-        if (tab?.id) {
-            try { diag = await chrome.tabs.sendMessage(tab.id, { type: "diag" }); } catch {}
-        }
-        const where = host ? `${host}${path}` : "Tab URL unreadable (host not permitted)";
-        const injected = diag
-            ? `Injected: yes — Q:${diag.questions}, pill: ${diag.pillTitle || "hidden"}`
-            : injectsHere
-                ? "Injected: NO reply on a matched host — reload extension + tab"
-                : "Injected: no — host/path not in manifest matches";
-        diagLineEl.textContent =
-            `${where} • Armed: ${armed ? "yes" : "no"} • Key: ${realKey ? "saved" : "missing"} • ${injected}`;
-    } catch (e) {
-        diagLineEl.textContent = `Diagnostic failed: ${e}`;
+  if (!diagLineEl) return;
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    let host = "", path = "";
+    try { const u = new URL(tab?.url || ""); host = u.host; path = u.pathname; } catch {}
+    const injectsHere = host === "elearning.kisiiuniversity.ac.ke" && path.startsWith("/mod/quiz/");
+    let diag = null;
+    if (tab?.id) {
+      try { diag = await chrome.tabs.sendMessage(tab.id, { type: "diag" }); } catch {}
     }
+    const where = host ? `${host}${path}` : "Tab URL unreadable (host not permitted)";
+    const injected = diag
+      ? `Injected: yes — Q:${diag.questions}, pill: ${diag.pillTitle || "hidden"}`
+      : injectsHere
+        ? "Injected: NO reply on a matched host — reload extension + tab"
+        : "Injected: no — host/path not in manifest matches";
+    diagLineEl.textContent =
+      `Page: ${where} • Armed: ${armed ? "yes" : "no"} • Key: ${realKey ? "saved" : "missing"} • ${injected}`;
+  } catch (e) {
+    diagLineEl.textContent = `Diagnostic failed: ${e}`;
+  }
 }
 
-function paint() {
-    chipEl.className = "";
-    chipEl.id = "chip";
-    if (!armed) {
-        chipEl.textContent = "Idle";
-        armBtn.textContent = "Start solver";
-        armBtn.classList.remove("armed");
-        stateLineEl.textContent = "Solver is off. Nothing runs until you arm it.";
-    } else if (runState === "running") {
-        chipEl.textContent = "Running";
-        chipEl.classList.add("running");
-        armBtn.textContent = "Stop solver";
-        armBtn.classList.add("armed");
-        stateLineEl.textContent = "Running — solving the current page…";
+function paintArmedState() {
+  armBtn.dataset.armed = armed ? "1" : "0";
+  armLabel.textContent = armed ? "Stop solver" : "Start solver";
+  armBtn.setAttribute("aria-pressed", String(armed));
+  armIcon.innerHTML = armed
+    ? '<rect x="3.5" y="3.5" width="9" height="9" rx="1.4"></rect>'
+    : '<path d="M4 2.5l9 5.5-9 5.5z"></path>';
+
+  if (armed && runState === "running") {
+    chip.dataset.state = "running";
+    chipText.textContent = "Running";
+  } else if (armed) {
+    chip.dataset.state = "armed";
+    chipText.textContent = "Armed";
+  } else {
+    chip.dataset.state = "off";
+    chipText.textContent = "Solver off";
+  }
+  void refreshDiag();
+}
+
+armBtn.addEventListener("click", async () => {
+  armed = !armed;
+  runState = "idle";
+  paintArmedState();
+  await persist(null, { armed, runState: "idle" });
+});
+
+const advancedButton = $("advBtn");
+const advancedBody = $("advBody");
+advancedButton.addEventListener("click", () => {
+  const isExpanded = advancedButton.getAttribute("aria-expanded") === "true";
+  advancedButton.setAttribute("aria-expanded", String(!isExpanded));
+  advancedBody.hidden = isExpanded;
+});
+
+$("eyeBtn").addEventListener("click", () => {
+  const eyeButton = $("eyeBtn");
+  keyVisible = !keyVisible;
+  apiKeyInput.type = keyVisible ? "text" : "password";
+  eyeButton.setAttribute("aria-pressed", String(keyVisible));
+  eyeButton.setAttribute("aria-label", keyVisible ? "Hide API key" : "Show API key");
+});
+
+function setModelMessage(message, disabled = true) {
+  modelSelect.replaceChildren();
+  const option = document.createElement("option");
+  option.value = "";
+  option.textContent = message;
+  modelSelect.append(option);
+  modelSelect.disabled = disabled;
+}
+
+async function getProviderModels(provider, apiKey) {
+  let url;
+  let headers = {};
+
+  if (provider === "openai") {
+    url = "https://api.openai.com/v1/models";
+    headers = { Authorization: `Bearer ${apiKey}` };
+  } else if (provider === "groq") {
+    url = "https://api.groq.com/openai/v1/models";
+    headers = { Authorization: `Bearer ${apiKey}` };
+  } else {
+    url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  }
+
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    throw new Error(`Provider returned HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+  if (provider === "gemini") {
+    return (data.models || [])
+      .filter((model) => (model.supportedGenerationMethods || []).includes("generateContent"))
+      .map((model) => (model.name || "").replace(/^models\//, ""))
+      .filter(Boolean)
+      .sort();
+  }
+
+  return (data.data || [])
+    .map((model) => model.id)
+    .filter((id) => typeof id === "string" && id.length > 0)
+    .sort();
+}
+
+async function loadModels(provider, apiKey, selectedModel = "") {
+  const requestId = ++modelRequest;
+  if (!apiKey) {
+    setModelMessage("Add an API key to load models");
+    return;
+  }
+
+  modelSelect.disabled = true;
+  setModelMessage("Loading models…");
+
+  try {
+    const models = await getProviderModels(provider, apiKey);
+    if (requestId !== modelRequest) return;
+
+    modelSelect.replaceChildren();
+    if (!models.length) {
+      setModelMessage("No models available for this key");
+      return;
+    }
+
+    for (const modelName of models) {
+      const option = document.createElement("option");
+      option.value = modelName;
+      option.textContent = modelName;
+      modelSelect.append(option);
+    }
+
+    modelSelect.disabled = false;
+    if (selectedModel && models.includes(selectedModel)) {
+      modelSelect.value = selectedModel;
     } else {
-        chipEl.textContent = "Armed";
-        chipEl.classList.add("armed");
-        armBtn.textContent = "Stop solver";
-        armBtn.classList.add("armed");
-        stateLineEl.textContent = realKey
-            ? "Armed — open a quiz page and it will solve automatically."
-            : "Armed, but no API key saved yet.";
+      modelSelect.selectedIndex = 0;
+      await persist({ selectedModel: modelSelect.value });
     }
-    refreshDiag();
+  } catch (error) {
+    if (requestId !== modelRequest) return;
+    console.warn("Could not load provider models:", error);
+    setModelMessage("Could not load models — check key and permissions");
+  }
 }
 
-function currentEnteredKey() {
-    const entered = apiKeyInput.value.trim();
-    return entered.includes("•") ? realKey : entered;
-}
+$("testBtn").addEventListener("click", async () => {
+  const output = $("testOut");
+  output.dataset.kind = "";
 
-async function loadModelsForProvider(provider, apiKey, selectedModel = "") {
-    modelSelect.innerHTML = '<option value="">Loading models...</option>';
-    let models = [];
-    try {
-        if (provider === "openai") {
-            const res = await fetch("https://api.openai.com/v1/models", {
-                headers: { "Authorization": `Bearer ${apiKey}` }
-            });
-            const data = await res.json();
-            if (data.data) models = data.data.filter(m => m.id.includes("gpt")).map(m => m.id).sort();
-        } else if (provider === "groq") {
-            const res = await fetch("https://api.groq.com/openai/v1/models", {
-                headers: { "Authorization": `Bearer ${apiKey}` }
-            });
-            const data = await res.json();
-            if (data.data) models = data.data.map(m => m.id);
-        } else if (provider === "gemini") {
-            models = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"];
-        }
+  const currentKey = apiKeyInput.value.trim();
+  if (!currentKey) {
+    output.dataset.kind = "error";
+    output.textContent = "Enter your API key first.";
+    apiKeyInput.focus();
+    void refreshDiag();
+    return;
+  }
 
-        modelSelect.innerHTML = "";
-        if (models.length === 0) {
-            modelSelect.innerHTML = '<option value="">No models found</option>';
-            return;
-        }
-        models.forEach(m => {
-            const opt = document.createElement("option");
-            opt.value = m;
-            opt.textContent = m;
-            if (m === selectedModel) opt.selected = true;
-            modelSelect.appendChild(opt);
-        });
-    } catch (e) {
-        modelSelect.innerHTML = '<option value="">Error fetching models</option>';
+  realKey = currentKey;
+  const settingsToSave = { API_KEY: realKey, provider: providerSelect.value };
+  if (modelSelect.value) settingsToSave.selectedModel = modelSelect.value;
+  await chrome.storage.sync.set(settingsToSave);
+  output.textContent = "Testing connection…";
+
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "ask",
+      payload: {
+        stem: "Reply with choice 1.",
+        type: "single",
+        options: ["yes", "no"]
+      }
+    });
+
+    if (response && !response.error) {
+      output.dataset.kind = "success";
+      output.textContent = "Connection OK.";
+    } else {
+      output.dataset.kind = "error";
+      output.textContent = `Connection failed: ${response?.error || "No response from the extension"}`;
     }
+  } catch (error) {
+    output.dataset.kind = "error";
+    output.textContent = `Connection failed: ${error.message || "Could not reach the extension service worker"}`;
+  }
+  void refreshDiag();
+});
+
+chrome.storage.local.get(["armed", "runState"], (result) => {
+  armed = result.armed === true;
+  runState = result.runState || "idle";
+  paintArmedState();
+});
+
+chrome.storage.sync.get(
+  ["API_KEY", "provider", "selectedModel", "autoClick", "autoNext", "autoSubmit", "disarmAfter", "minConfidence"],
+  (result) => {
+    realKey = result.API_KEY || "";
+    apiKeyInput.value = realKey;
+
+    const provider = result.provider || "gemini";
+    providerSelect.value = provider;
+
+    paintToggle($("autoClick"), result.autoClick === true);
+    paintToggle($("autoNext"), result.autoNext !== false);
+    paintToggle($("askBeforeSubmit"), result.autoSubmit !== true);
+    paintToggle($("autoSubmit"), result.autoSubmit === true);
+    paintToggle($("disarmAfter"), result.disarmAfter === true);
+
+    const confidence = Math.min(95, Math.max(30, Math.round((result.minConfidence ?? 0.8) * 100)));
+    $("minConfidence").value = String(confidence);
+    $("cfVal").value = `${confidence}%`;
+    $("cfVal").textContent = `${confidence}%`;
+
+    void loadModels(provider, realKey, result.selectedModel || "");
+    void refreshDiag();
+  }
+);
+
+apiKeyInput.addEventListener("input", debounce(async () => {
+  realKey = apiKeyInput.value.trim();
+  await persist({ API_KEY: realKey });
+  void loadModels(providerSelect.value, realKey);
+  void refreshDiag();
+}));
+
+providerSelect.addEventListener("change", async () => {
+  const provider = providerSelect.value;
+  await persist({ provider, selectedModel: "" });
+  void loadModels(provider, realKey);
+});
+
+modelSelect.addEventListener("change", () => {
+  if (modelSelect.value) void persist({ selectedModel: modelSelect.value });
+});
+
+bindToggle($("autoClick"), "autoClick");
+bindToggle($("autoNext"), "autoNext");
+
+// Keep the two views of the same preference synchronized.
+function bindSubmitToggle(button, representsAskBeforeSubmit) {
+  button.addEventListener("click", () => {
+    const isOn = button.getAttribute("aria-pressed") !== "true";
+    const autoSubmit = representsAskBeforeSubmit ? !isOn : isOn;
+    paintToggle($("askBeforeSubmit"), !autoSubmit);
+    paintToggle($("autoSubmit"), autoSubmit);
+    void persist({ autoSubmit });
+  });
 }
+bindSubmitToggle($("askBeforeSubmit"), true);
+bindSubmitToggle($("autoSubmit"), false);
 
-if (apiKeyInput && saveBtn) {
-    chrome.storage.local.get(["armed", "runState"], (res) => {
-        armed = !!res.armed;
-        runState = res.runState || "idle";
-        paint();
-    });
+bindToggle($("disarmAfter"), "disarmAfter");
 
-    chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local") return;
-        if (changes.armed) armed = !!changes.armed.newValue;
-        if (changes.runState) runState = changes.runState.newValue || "idle";
-        paint();
-    });
+$("minConfidence").addEventListener("input", (event) => {
+  const value = Number(event.currentTarget.value);
+  $("cfVal").value = `${value}%`;
+  $("cfVal").textContent = `${value}%`;
+});
 
-    chrome.storage.sync.get(["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator", "autoClick", "debugMode", "panicModifier", "panicKey", "autoNext", "autoSubmit", "disarmAfter", "minConfidence"], (res) => {
-        if (res.API_KEY) {
-            realKey = res.API_KEY;
-            apiKeyInput.value = "•".repeat(Math.min(realKey.length, 20));
-        } else {
-            apiKeyInput.value = "";
-        }
-        if (res.extraInstructions) moreInput.value = res.extraInstructions;
-        if (res.provider) providerSelect.value = res.provider;
-        if (res.hideIndicator !== undefined) hideIndicatorCheckbox.checked = res.hideIndicator;
-        if (res.autoClick !== undefined) autoClickCheckbox.checked = res.autoClick;
-        if (res.debugMode !== undefined) debugModeCheckbox.checked = res.debugMode;
-        if (res.panicModifier) panicModifierSelect.value = res.panicModifier;
-        if (res.panicKey) panicKeySelect.value = res.panicKey;
-        if (res.autoNext !== undefined) autoNextCheckbox.checked = res.autoNext;
-        if (res.autoSubmit !== undefined) autoSubmitCheckbox.checked = res.autoSubmit;
-        if (res.disarmAfter !== undefined) disarmAfterCheckbox.checked = res.disarmAfter;
-        const pct = res.minConfidence !== undefined
-            ? Math.round(Number(res.minConfidence) * 100)
-            : 80;
-        minConfidenceRange.value = String(Math.min(95, Math.max(30, pct)));
-        cfValSpan.textContent = `${minConfidenceRange.value}%`;
+$("minConfidence").addEventListener("change", (event) => {
+  const value = Number(event.currentTarget.value) / 100;
+  void persist({ minConfidence: value });
+});
 
-        paint();
-
-        if (res.API_KEY) {
-            loadModelsForProvider(res.provider || "openai", res.API_KEY, res.selectedModel);
-        }
-    });
-
-    providerSelect.addEventListener("change", () => {
-        const key = currentEnteredKey();
-        if (key) loadModelsForProvider(providerSelect.value, key);
-        else modelSelect.innerHTML = '<option value="">Enter key first</option>';
-    });
-
-    minConfidenceRange.addEventListener("input", () => {
-        cfValSpan.textContent = `${minConfidenceRange.value}%`;
-    });
-
-    advBtn.addEventListener("click", () => {
-        const open = advBodyEl.style.display === "flex";
-        advBodyEl.style.display = open ? "none" : "flex";
-        advBtn.textContent = open ? "▸ Advanced" : "▾ Advanced";
-    });
-
-    armBtn.addEventListener("click", () => {
-        armed = !armed;
-        if (!armed) runState = "idle";
-        chrome.storage.local.set({ armed, runState });
-        paint();
-    });
-
-    testBtn.addEventListener("click", async () => {
-        const key = currentEnteredKey();
-        testOutEl.className = "";
-        if (!key) {
-            testOutEl.textContent = "Enter your API key first!";
-            testOutEl.classList.add("err");
-            return;
-        }
-        testBtn.disabled = true;
-        testOutEl.textContent = "Testing…";
-        try {
-            const res = await chrome.runtime.sendMessage({
-                type: "test",
-                payload: { apiKey: key, provider: providerSelect.value, model: modelSelect.value }
-            });
-            if (res && res.ok) {
-                testOutEl.textContent = `OK — connected${res.model ? ` (${res.model})` : ""}.`;
-                testOutEl.classList.add("ok");
-            } else {
-                testOutEl.textContent = `Failed: ${(res && res.error) || "no response"}`;
-                testOutEl.classList.add("err");
-            }
-        } catch (e) {
-            testOutEl.textContent = `Failed: ${e}`;
-            testOutEl.classList.add("err");
-        } finally {
-            testBtn.disabled = false;
-        }
-        // Refresh the model list with the key the user just tested.
-        loadModelsForProvider(providerSelect.value, key, modelSelect.value);
-    });
-
-    saveBtn.addEventListener("click", () => {
-        const API_KEY = currentEnteredKey();
-        const extraInstructions = moreInput ? moreInput.value.trim() : "";
-        const provider = providerSelect ? providerSelect.value : "openai";
-        const selectedModel = modelSelect ? modelSelect.value : "";
-        const hideIndicator = hideIndicatorCheckbox ? hideIndicatorCheckbox.checked : false;
-        const autoClick = autoClickCheckbox ? autoClickCheckbox.checked : false;
-        const debugMode = debugModeCheckbox ? debugModeCheckbox.checked : false;
-        const panicModifier = panicModifierSelect ? panicModifierSelect.value : "none";
-        const panicKey = panicKeySelect ? panicKeySelect.value : "F4";
-        const autoNext = autoNextCheckbox ? autoNextCheckbox.checked : true;
-        const autoSubmit = autoSubmitCheckbox ? autoSubmitCheckbox.checked : false;
-        const disarmAfter = disarmAfterCheckbox ? disarmAfterCheckbox.checked : false;
-        const minConfidence = parseInt(minConfidenceRange.value, 10) / 100 || 0.8;
-
-        chrome.storage.sync.set({ API_KEY, extraInstructions, provider, selectedModel, hideIndicator, autoClick, debugMode, panicModifier, panicKey, autoNext, autoSubmit, disarmAfter, minConfidence }, () => {
-            realKey = API_KEY;
-            apiKeyInput.value = API_KEY ? "•".repeat(Math.min(API_KEY.length, 20)) : "";
-            if (outputSpan) outputSpan.textContent = "Saved!";
-            paint();
-            if (API_KEY) loadModelsForProvider(provider, API_KEY, selectedModel);
-        });
-    });
-}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes.runState) runState = changes.runState.newValue || "idle";
+  if (changes.armed) armed = changes.armed.newValue === true;
+  if (changes.runState || changes.armed) paintArmedState();
+});

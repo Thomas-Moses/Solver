@@ -25,6 +25,12 @@
   "background": {
     "service_worker": "background.js"
   },
+  "commands": {
+    "toggle-solver": {
+      "suggested_key": { "default": "Ctrl+Shift+Y" },
+      "description": "Start or stop Moodle Solver"
+    }
+  },
   "content_scripts": [
     {
       "matches": ["*://elearning.kisiiuniversity.ac.ke/mod/quiz/*"],

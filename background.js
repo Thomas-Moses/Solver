@@ -110,3 +110,13 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg?.type === "test") { testConnection(msg.payload || {}).then(reply); return true; }
 });
 chrome.runtime.onConnect.addListener(p => p.onMessage.addListener(() => {}));
+
+chrome.commands?.onCommand.addListener(async (command) => {
+  if (command !== "toggle-solver") return;
+
+  const { armed = false } = await chrome.storage.local.get("armed");
+  await chrome.storage.local.set({
+    armed: !armed,
+    runState: "idle"
+  });
+});

@@ -1,248 +1,375 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <style>
-            body {
-                background: #1e1e1e;
-                color: #eee;
-                font-family: "Segoe UI", sans-serif;
-                margin: 0;
-                padding: 10px;
-            }
-            main {
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-                width: 280px;
-            }
-            h3 {
-                margin: 0 0 5px 0;
-                font-size: 14px;
-                color: #dcdcaa;
-                text-align: center;
-                border-bottom: 1px dashed #444;
-                padding-bottom: 5px;
-            }
-            label {
-                font-size: 13px;
-                color: #ccc;
-            }
-            input, textarea, select {
-                width: 100%;
-                box-sizing: border-box;
-                font-size: 14px;
-                background: #2a2a2a;
-                color: #eee;
-                border: 1px solid #3a3a3a;
-                border-radius: 4px;
-                padding: 6px 8px;
-                outline: none;
-            }
-            textarea {
-                min-height: 100px;
-                resize: vertical;
-                font-family: inherit;
-            }
-            button {
-                background: #007acc;
-                color: #fff;
-                border: none;
-                border-radius: 4px;
-                padding: 8px;
-                font-size: 14px;
-                cursor: pointer;
-                transition: background 0.2s;
-            }
-            button:hover {
-                background: #0095ff;
-            }
-            span {
-                font-size: 12px;
-                color: #aaa;
-                min-height: 16px;
-            }
-            .row {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-            }
-            .row label {
-                cursor: pointer;
-                font-size: 12px;
-            }
-            .row input[type="checkbox"] {
-                width: auto;
-                cursor: pointer;
-            }
-            #solverPanel {
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-            }
-            .actionBlock {
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                background: #252525;
-                border: 1px solid #3a3a3a;
-                border-radius: 6px;
-                padding: 10px;
-            }
-            .actionTop {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px;
-            }
-            #chip {
-                display: inline-block;
-                font-size: 11px;
-                font-weight: 600;
-                letter-spacing: .4px;
-                padding: 2px 10px;
-                border-radius: 999px;
-                background: #555;
-                color: #fff;
-                min-height: 0;
-            }
-            #chip.armed { background: #2ecc71; color: #10251a; }
-            #chip.running { background: #f39c12; color: #2b1d05; }
-            #stateLine { font-size: 11px; color: #aaa; min-height: 0; }
-            #armBtn { width: 100%; font-weight: 600; }
-            #armBtn.armed { background: #c0392b; }
-            #armBtn.armed:hover { background: #e74c3c; }
-            #testBtn { width: 100%; background: #2a2a2a; border: 1px solid #3a3a3a; }
-            #testBtn:hover { background: #333; }
-            #testOut { font-size: 11px; }
-            #testOut.ok { color: #2ecc71; }
-            #testOut.err { color: #e74c3c; }
-            #diagLine { font-size: 11px; color: #888; word-break: break-word; }
-            .sectionTitle {
-                font-size: 11px;
-                font-weight: 600;
-                letter-spacing: .6px;
-                text-transform: uppercase;
-                color: #dcdcaa;
-                margin-top: 6px;
-            }
-            #advBtn {
-                width: 100%;
-                background: #2a2a2a;
-                border: 1px solid #3a3a3a;
-                text-align: left;
-                font-size: 12px;
-                padding: 6px 8px;
-            }
-            #advBtn:hover { background: #333; }
-            #advBody {
-                display: none;
-                flex-direction: column;
-                gap: 8px;
-            }
-        </style>
-    </head>
-    <body>
-        <main>
-            <h3>⚙️ Moodle Solver Panel</h3>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moodle Solver</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f2f6fc;
+      --surface: #ffffff;
+      --surface-soft: #eaf2ff;
+      --accent: #1764e8;
+      --accent-hover: #1054ca;
+      --text: #17263d;
+      --muted: #52647d;
+      --line: #d9e4f3;
+      --success: #147a4a;
+      --danger: #bd2d2d;
+      --focus: #155fdb;
+    }
 
-            <div id="solverPanel">
-                <div class="actionBlock">
-                    <div class="actionTop">
-                        <span id="chip">Idle</span>
-                        <span id="stateLine">Solver is off.</span>
-                    </div>
-                    <button id="armBtn">Start solver</button>
-                    <button id="testBtn">Test API connection</button>
-                    <span id="testOut"></span>
-                    <span id="diagLine"></span>
-                </div>
+    * { box-sizing: border-box; }
 
-                <div class="sectionTitle">Provider</div>
-                <label for="provider">AI Provider:</label>
-                <select id="provider">
-                    <option value="openai">OpenAI</option>
-                    <option value="gemini">Gemini</option>
-                    <option value="groq">Groq</option>
-                </select>
+    body {
+      width: 370px;
+      max-height: 600px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 18px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
 
-                <label for="apiKey">API Key:</label>
-                <input id="apiKey" placeholder="Paste API key..." />
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(23, 100, 232, .35);
+      outline-offset: 2px;
+    }
 
-                <label for="modelSelect">AI Model:</label>
-                <select id="modelSelect">
-                    <option value="">Enter key first</option>
-                </select>
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 16px;
+    }
 
-                <label for="more">Extra instructions:</label>
-                <textarea id="more" placeholder="Extra instructions..." style="min-height: 35px;"></textarea>
+    .brand {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -.02em;
+    }
 
-                <div class="sectionTitle">Behaviour</div>
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex: none;
+      border-radius: 999px;
+      padding: 6px 10px;
+      background: #e4eaf3;
+      color: #43536b;
+      font-size: 12px;
+      font-weight: 650;
+    }
 
-                <div class="row">
-                    <input type="checkbox" id="autoClick" />
-                    <label for="autoClick">Auto-Click (no Enter needed)</label>
-                </div>
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #8090a6; }
+    .status[data-state="armed"] { background: #e4eeff; color: #174da7; }
+    .status[data-state="armed"] .status-dot { background: var(--accent); }
+    .status[data-state="running"] { background: #def4e8; color: #12663d; }
+    .status[data-state="running"] .status-dot { background: #16824f; }
 
-                <div class="row">
-                    <input type="checkbox" id="autoNext" checked />
-                    <label for="autoNext">Auto-advance pages</label>
-                </div>
+    .primary {
+      display: flex;
+      width: 100%;
+      min-height: 54px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 0;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 5px 14px rgba(23, 100, 232, .22);
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: 700;
+      transition: background-color .15s ease, transform .15s ease;
+    }
 
-                <div class="row">
-                    <input type="checkbox" id="autoSubmit" />
-                    <label for="autoSubmit">Auto-submit at the end</label>
-                </div>
+    .primary:hover { background: var(--accent-hover); }
+    .primary:active { transform: translateY(1px); }
+    .primary[data-armed="1"] { background: var(--danger); box-shadow: 0 5px 14px rgba(189, 45, 45, .18); }
 
-                <div class="row">
-                    <input type="checkbox" id="disarmAfter" />
-                    <label for="disarmAfter">Disarm after submitting</label>
-                </div>
+    .shortcut {
+      margin: 9px 0 15px;
+      color: var(--muted);
+      text-align: center;
+      font-size: 12px;
+    }
 
-                <label style="font-size: 12px; margin-top: 2px;">Confidence floor</label>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <input type="range" id="minConfidence" min="30" max="95" step="1" value="80" style="flex: 1;" />
-                    <span id="cfVal" style="font-size: 11px; color: #aaa; min-width: 40px;">80%</span>
-                </div>
+    kbd {
+      display: inline-block;
+      margin: 0 2px;
+      padding: 1px 6px;
+      border: 1px solid #cbd7e7;
+      border-radius: 5px;
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+    }
 
-                <button id="advBtn" type="button">▸ Advanced</button>
-                <div id="advBody">
-                    <div class="row">
-                        <input type="checkbox" id="hideIndicator" />
-                        <label for="hideIndicator">Hide status dot</label>
-                    </div>
+    .divider { height: 1px; margin: 0 0 16px; border: 0; background: var(--line); }
 
-                    <div class="row">
-                        <input type="checkbox" id="debugMode" />
-                        <label for="debugMode">Enable Debug Mode (console)</label>
-                    </div>
+    h2 {
+      margin: 0 0 9px;
+      color: #354761;
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
 
-                    <label style="font-size: 12px; margin-top: 2px;">Self-Destruct shortcut:</label>
-                    <div style="display: flex; gap: 4px;">
-                        <select id="panicModifier" style="flex: 1; font-size: 11px;">
-                            <option value="none">None (key only)</option>
-                            <option value="ctrl">Ctrl</option>
-                            <option value="alt">Alt</option>
-                            <option value="shift">Shift</option>
-                            <option value="ctrl+alt">Ctrl + Alt</option>
-                            <option value="ctrl+shift">Ctrl + Shift</option>
-                            <option value="alt+shift">Alt + Shift</option>
-                            <option value="ctrl+alt+shift">Ctrl + Alt + Shift</option>
-                        </select>
-                        <select id="panicKey" style="width: 70px; font-size: 11px;">
-                            <option value="F4">F4</option>
-                            <option value="F12">F12</option>
-                            <option value="KeyX">X</option>
-                            <option value="KeyQ">Q</option>
-                            <option value="Escape">Esc</option>
-                        </select>
-                    </div>
-                </div>
+    .quick-card, .card {
+      margin-bottom: 13px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: var(--surface);
+    }
 
-                <span id="output"></span>
-                <button id="save">Save settings</button>
-            </div>
-        </main>
-        <script src="popup.js"></script>
-    </body>
+    .quick-card { padding: 3px 14px; background: var(--surface-soft); border-color: #dce8f8; }
+    .card { padding: 15px; }
+    .card-title { margin: 0 0 11px; }
+
+    .setting-row {
+      display: flex;
+      min-height: 52px;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .setting-row + .setting-row { border-top: 1px solid #d8e4f5; }
+    .setting-label { flex: 1; min-width: 0; font-size: 14px; }
+    .setting-help { margin-top: 2px; color: var(--muted); font-size: 12px; }
+
+    .toggle {
+      display: inline-flex;
+      flex: none;
+      width: 48px;
+      min-width: 48px;
+      height: 28px;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 3px;
+      border: 0;
+      border-radius: 999px;
+      background: #8795a8;
+      cursor: pointer;
+      transition: background-color .15s ease;
+    }
+
+    .toggle[aria-pressed="true"] { justify-content: flex-end; background: var(--accent); }
+    .toggle-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+
+    label.field-label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; }
+    .key-field { position: relative; margin-bottom: 11px; }
+    .key-field input, select {
+      width: 100%;
+      min-height: 42px;
+      padding: 10px 42px 10px 12px;
+      border: 1px solid #cfdaea;
+      border-radius: 9px;
+      background: #fbfdff;
+      color: var(--text);
+    }
+
+    .key-field input:focus, select:focus { border-color: var(--accent); }
+    .icon-button {
+      position: absolute;
+      top: 50%;
+      right: 5px;
+      display: inline-flex;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      transform: translateY(-50%);
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .secondary {
+      min-height: 38px;
+      padding: 8px 13px;
+      border: 1px solid var(--accent);
+      border-radius: 9px;
+      background: #fff;
+      color: #1253bf;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .secondary:hover { background: #edf4ff; }
+    .test-output { min-height: 18px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .test-output[data-kind="success"] { color: var(--success); }
+    .test-output[data-kind="error"] { color: var(--danger); }
+    .diag-output { border-top: 1px solid #e3ecf9; padding-top: 8px; word-break: break-word; }
+
+    .disclosure {
+      display: flex;
+      width: 100%;
+      min-height: 42px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      text-align: left;
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .chevron { transition: transform .16s ease; }
+    .disclosure[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+    .advanced-body { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-soft); }
+    .advanced-body[hidden] { display: none; }
+    .advanced-body select { margin-bottom: 9px; padding-right: 35px; }
+
+    .confidence-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+    .confidence-head label { font-size: 13px; font-weight: 600; }
+    #cfVal { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+    #minConfidence { width: 100%; accent-color: var(--accent); }
+
+    .saved {
+      display: flex;
+      min-height: 22px;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      margin: 2px 0 0;
+      color: var(--success);
+      font-size: 12px;
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+
+    .saved.show { opacity: 1; }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#1764e8"><path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>
+      <span>Moodle Solver</span>
+    </div>
+    <div class="status" id="chip" data-state="off" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span><span id="chipText">Solver off</span>
+    </div>
+  </header>
+
+  <button class="primary" id="armBtn" type="button" data-armed="0">
+    <svg id="armIcon" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>
+    <span id="armLabel">Start solver</span>
+  </button>
+  <div class="shortcut">Shortcut <kbd id="shortcutValue">Set in Chrome</kbd></div>
+  <hr class="divider">
+
+  <main>
+    <section aria-labelledby="quickHeading">
+      <h2 id="quickHeading">Quick behaviour</h2>
+      <div class="quick-card">
+        <div class="setting-row">
+          <span class="setting-label" id="autoNextLabel">Advance pages automatically</span>
+          <button class="toggle" id="autoNext" type="button" aria-labelledby="autoNextLabel" aria-pressed="true"><span class="toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label" id="askBeforeSubmitLabel">Ask before submitting</span>
+          <button class="toggle" id="askBeforeSubmit" type="button" aria-labelledby="askBeforeSubmitLabel" aria-pressed="true"><span class="toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="connectionHeading">
+      <h2 class="card-title" id="connectionHeading">Connection</h2>
+      <label class="field-label" for="apiKey">AI API key</label>
+      <div class="key-field">
+        <input id="apiKey" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false">
+        <button class="icon-button" id="eyeBtn" type="button" aria-label="Show API key" aria-pressed="false">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <button class="secondary" id="testBtn" type="button">Test connection</button>
+      <div class="test-output" id="testOut" role="status" aria-live="polite"></div>
+      <div class="test-output diag-output" id="diagLine" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="advancedHeading">
+      <button class="disclosure" id="advBtn" type="button" aria-expanded="false" aria-controls="advBody">
+        <span id="advancedHeading">More options</span>
+        <svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="advanced-body" id="advBody" hidden>
+        <label class="field-label" for="provider">AI provider</label>
+        <select id="provider">
+          <option value="gemini">Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="groq">Groq</option>
+        </select>
+
+        <label class="field-label" for="modelSelect">AI model</label>
+        <select id="modelSelect" aria-describedby="modelHelp"><option value="">Add an API key to load models</option></select>
+        <div class="visually-hidden" id="modelHelp">Available models are loaded from the selected provider.</div>
+
+        <div class="setting-row">
+          <div class="setting-label"><span id="autoClickLabel">Auto-click</span><div class="setting-help">No Enter needed</div></div>
+          <button class="toggle" id="autoClick" type="button" aria-labelledby="autoClickLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label" id="autoSubmitLabel">Auto-submit at the end</span>
+          <button class="toggle" id="autoSubmit" type="button" aria-labelledby="autoSubmitLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label" id="disarmAfterLabel">Disarm after submitting</span>
+          <button class="toggle" id="disarmAfter" type="button" aria-labelledby="disarmAfterLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
+        </div>
+
+        <div class="confidence-head">
+          <label for="minConfidence">Confidence floor</label>
+          <output id="cfVal" for="minConfidence">80%</output>
+        </div>
+        <input id="minConfidence" type="range" min="30" max="95" value="80">
+      </div>
+    </section>
+  </main>
+
+  <footer class="saved" id="saved" role="status" aria-live="polite">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#147a4a"/><path d="m7 12.5 3.2 3.2L17 9" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="savedText">Settings saved</span>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
 </html>
