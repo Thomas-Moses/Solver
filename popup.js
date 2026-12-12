@@ -246,25 +246,37 @@ $("testBtn").addEventListener("click", async () => {
   realKey = currentKey;
   const settingsToSave = { API_KEY: realKey, provider: providerSelect.value };
   if (modelSelect.value) settingsToSave.selectedModel = modelSelect.value;
-  await chrome.storage.sync.set(settingsToSave);
+  try {
+    await chrome.storage.sync.set(settingsToSave);
+  } catch (error) {
+    output.dataset.kind = "error";
+    output.textContent = `Connection failed: could not save settings (${error.message || error}). Reload the extension at chrome://extensions and reopen this popup.`;
+    void refreshDiag();
+    return;
+  }
   output.textContent = "Testing connection…";
 
   try {
-    const response = await chrome.runtime.sendMessage({
-      type: "test",
-      payload: { apiKey: currentKey, provider: providerSelect.value, model: modelSelect.value || undefined }
-    });
+    const response = await Promise.race([
+      chrome.runtime.sendMessage({
+        type: "test",
+        payload: { apiKey: currentKey, provider: providerSelect.value, model: modelSelect.value || undefined }
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 25000))
+    ]);
 
     if (response && response.ok) {
       output.dataset.kind = "success";
       output.textContent = `Connection OK${response.model ? ` (${response.model})` : ""}.`;
     } else {
       output.dataset.kind = "error";
-      output.textContent = `Connection failed: ${(response && response.error) || "No response from the extension"}`;
+      output.textContent = `Connection failed: ${(response && response.error) || "No response from the extension worker — reload it at chrome://extensions, reopen this popup, and check the service-worker console there for errors"}`;
     }
   } catch (error) {
     output.dataset.kind = "error";
-    output.textContent = `Connection failed: ${error.message || "Could not reach the extension service worker"}`;
+    output.textContent = `Connection failed: ${error.message === "timeout"
+      ? "worker timed out after 25s — reload the extension at chrome://extensions, reopen this popup, and check the service-worker console there for errors"
+      : error.message || "Could not reach the extension service worker"}`;
   }
   void refreshDiag();
 });

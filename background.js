@@ -90,8 +90,8 @@ async function ask(p) {
 }
 
 async function testConnection(p = {}) {
-  const s = await chrome.storage.sync.get(["API_KEY", "provider", "selectedModel"]);
-  const key = (p.apiKey || s.API_KEY || "").trim();
+  const s = await chrome.storage.sync.get(["API_KEY", "provider", "selectedModel"]).catch(() => ({}));
+  const key = String(p.apiKey || s.API_KEY || "").trim();
   if (!key) return { error: "no-key" };
   const provider = p.provider || s.provider || "openai";
   const fallbackModel = provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
@@ -115,17 +115,22 @@ async function testConnection(p = {}) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
-  if (msg?.type === "ask") { ask(msg.payload).then(reply); return true; }
-  if (msg?.type === "test") { testConnection(msg.payload || {}).then(reply); return true; }
+  const fail = (e) => reply({ error: `worker: ${String(e?.message || e)}` });
+  if (msg?.type === "ask") { ask(msg.payload).then(reply, fail); return true; }
+  if (msg?.type === "test") { testConnection(msg.payload || {}).then(reply, fail); return true; }
 });
 chrome.runtime.onConnect.addListener(p => p.onMessage.addListener(() => {}));
 
-chrome.commands?.onCommand.addListener(async (command) => {
-  if (command !== "toggle-solver") return;
+try {
+  chrome.commands?.onCommand.addListener(async (command) => {
+    if (command !== "toggle-solver") return;
 
-  const { armed = false } = await chrome.storage.local.get("armed");
-  await chrome.storage.local.set({
-    armed: !armed,
-    runState: "idle"
+    const { armed = false } = await chrome.storage.local.get("armed");
+    await chrome.storage.local.set({
+      armed: !armed,
+      runState: "idle"
+    });
   });
-});
+} catch (e) {
+  console.warn("toggle-solver command unavailable:", e);
+}
