@@ -49,7 +49,7 @@ async function disarm() {
 /* ---------- status pill ---------- */
 let pill = null;
 function mountPill() {
-  if (S.hideIndicator) return;
+  if (S?.hideIndicator || pill?.isConnected) return;
   pill = document.createElement("div");
   pill.id = "moodle-solver-indicator";
   Object.assign(pill.style, {
@@ -57,7 +57,7 @@ function mountPill() {
     borderRadius: "50%", background: "#777", zIndex: 999999,
     boxShadow: "0 0 6px rgba(0,0,0,.5)", transition: "background-color .3s", cursor: "pointer"
   });
-  pill.title = "Idle";
+  pill.title = "Injected — idle";
   pill.onclick = () => pill.remove();
   document.body.appendChild(pill);
 }
@@ -215,8 +215,8 @@ function startButton() {
 /* ---------- boot ---------- */
 async function tryRun() {
   if (destroyed || running) return;
-  if (!(await armedNow())) return;
-  if (!S.API_KEY) return;
+  if (!(await armedNow())) { if (pill) pill.title = "Idle — not armed (popup → Start solver)"; return; }
+  if (!S?.API_KEY) { if (pill) pill.title = "Idle — no API key saved"; return; }
 
   const sb = startButton();
   if (sb) { await sleep(700 + Math.random() * 2000); if (await armedNow()) sb.click(); return; }
@@ -240,14 +240,17 @@ async function tryRun() {
 async function main() {
   S = await getSettings();
   await armedNow();
+  mountPill(); // Grey dot = script injected, regardless of armed/key/questions.
+  if (pill) pill.title = armed ? "Armed" : "Idle — not armed (popup → Start solver)";
   if (destroyed) return;
   await tryRun();
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "sync") {
-    // Refresh cached settings live (provider/key/confidence/disarmAfter, ...).
-    getSettings().then(r => { S = { ...(S || {}), ...r }; });
+    // Refresh cached settings live (provider/key/confidence/disarmAfter, ...),
+    // then retry — e.g. API key saved after this page already loaded.
+    getSettings().then(r => { S = { ...(S || {}), ...r }; mountPill(); tryRun(); });
     return;
   }
   if (area !== "local") return;
