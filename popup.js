@@ -173,10 +173,16 @@ async function getProviderModels(provider, apiKey) {
 
   const data = await response.json();
   if (provider === "gemini") {
+    const chatModels = (data.models || [])
+      .filter((model) => (model.supportedGenerationMethods || []).includes("generateContent"))
+      .map((model) => (model.name || "").replace(/^models\//, ""))
+      .filter((id) => id && !/embedding|aqa|imagen|antigravity|preview|-1\.5($|-)/i.test(id))
+      .sort();
+    if (chatModels.length) return chatModels;
     return (data.models || [])
       .filter((model) => (model.supportedGenerationMethods || []).includes("generateContent"))
       .map((model) => (model.name || "").replace(/^models\//, ""))
-      .filter((id) => id && !/embedding|aqa|imagen|-1\.5($|-)/.test(id))
+      .filter((id) => id && !/embedding|aqa|imagen/i.test(id))
       .sort();
   }
 
@@ -222,8 +228,13 @@ async function loadModels(provider, apiKey, selectedModel = "") {
     if (selectedModel && models.includes(selectedModel)) {
       modelSelect.value = selectedModel;
     } else {
-      const preferred = { openai: "gpt-4o-mini", groq: "llama-3.1-8b-instant", gemini: "gemini-2.0-flash" }[provider];
-      modelSelect.value = preferred && models.includes(preferred) ? preferred : models[0];
+      const PREFERRED = {
+        openai: ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
+        groq: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+        gemini: ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
+      };
+      const pref = (PREFERRED[provider] || []).find((p) => models.includes(p));
+      modelSelect.value = pref || models[0];
       await persist({ selectedModel: modelSelect.value });
     }
   } catch (error) {
@@ -238,23 +249,32 @@ async function directTest(apiKey, provider, model) {
   // directly from the popup (host permissions allow this) to isolate worker vs API faults.
   const FALLBACK = { gemini: "gemini-2.0-flash", groq: "llama-3.1-8b-instant", openai: "gpt-4o-mini" };
   let m = model || FALLBACK[provider] || FALLBACK.openai;
-  if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(m)) m = FALLBACK[provider] || FALLBACK.openai;
+  if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e|antigravity/i.test(m)
+    || (provider === "gemini" && /preview|-1\.5($|-)/i.test(m))) m = FALLBACK[provider] || FALLBACK.openai;
   const prompt = 'Reply with STRICT JSON only: {"ok":true}';
   if (provider === "gemini") {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
-        })
+    let useJson = true;
+    for (;;) {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, ...(useJson ? { responseMimeType: "application/json" } : {}) }
+          })
+        }
+      );
+      if (r.ok) {
+        const j = await r.json();
+        if (!j.candidates?.[0]?.content?.parts?.[0]?.text) throw new Error("empty Gemini response");
+        break;
       }
-    );
-    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
-    const j = await r.json();
-    if (!j.candidates?.[0]?.content?.parts?.[0]?.text) throw new Error("empty Gemini response");
+      const t = await r.text();
+      if (useJson && r.status === 400 && /JSON mode/i.test(t)) { useJson = false; continue; }
+      throw new Error(`${r.status} ${t.slice(0, 200)}`);
+    }
   } else {
     const base = provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
     const r = await fetch(`${base}/chat/completions`, {
@@ -305,6 +325,7 @@ $("testBtn").addEventListener("click", async () => {
     return;
   }
   output.textContent = "Testing connection…";
+  let workerNote = "no reply";
 
   try {
     const response = await Promise.race([
@@ -323,17 +344,20 @@ $("testBtn").addEventListener("click", async () => {
       output.dataset.kind = "error";
       output.textContent = `Connection failed: ${response.error}`;
     } else {
+      if (response?.error) workerNote = String(response.error);
       throw new Error("worker-unreachable");
     }
   } catch (error) {
+    if (error.message === "timeout") workerNote = "timeout";
+    else if (error.message && error.message !== "worker-unreachable") workerNote = error.message;
     // Worker silent/timed out/internal error: test the provider directly from the popup.
     try {
       const direct = await directTest(currentKey, providerSelect.value, modelSelect.value);
       output.dataset.kind = "success";
-      output.textContent = `Connection OK (${direct.model}) via direct test — but the extension worker is unreachable, so the solver cannot run yet. Remove and re-add the extension at chrome://extensions.`;
+      output.textContent = `Connection OK (${direct.model}) via direct test — but the extension worker is unreachable (${workerNote}), so the solver cannot run yet. Remove and re-add the extension at chrome://extensions.`;
     } catch (directError) {
       output.dataset.kind = "error";
-      output.textContent = `Connection failed: worker unreachable (${error.message === "timeout" ? "timeout" : "no reply"}); direct test: ${directError.message || directError}`;
+      output.textContent = `Connection failed: worker unreachable (${workerNote}); direct test: ${directError.message || directError}`;
     }
   }
   void refreshDiag();

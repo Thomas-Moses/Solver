@@ -16,7 +16,7 @@ function buildPrompt(p) {
   ].filter(Boolean).join("\n\n");
 }
 
-async function callOpenAICompatible(base, key, model, prompt) {
+async function callOpenAICompatible(base, key, model, prompt, jsonMode = true) {
   const r = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.trim()}` },
@@ -25,14 +25,20 @@ async function callOpenAICompatible(base, key, model, prompt) {
       messages: [{ role: "system", content: PROMPTS.system }, { role: "user", content: prompt }],
       temperature: 0.2,
       max_tokens: 700,
-      response_format: { type: "json_object" }
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {})
     })
   });
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) {
+    const t = await r.text();
+    if (jsonMode && r.status === 400 && /response_format|json_object|JSON mode/i.test(t)) {
+      return callOpenAICompatible(base, key, model, prompt, false);
+    }
+    throw new Error(`${r.status} ${t}`);
+  }
   return (await r.json()).choices[0].message.content;
 }
 
-async function callGemini(key, model, prompt) {
+async function callGemini(key, model, prompt, jsonMode = true) {
   const r = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key.trim()}`,
     {
@@ -40,11 +46,17 @@ async function callGemini(key, model, prompt) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: `${PROMPTS.system}\n\n${prompt}` }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+        generationConfig: { temperature: 0.2, ...(jsonMode ? { responseMimeType: "application/json" } : {}) }
       })
     }
   );
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) {
+    const t = await r.text();
+    if (jsonMode && r.status === 400 && /JSON mode/i.test(t)) {
+      return callGemini(key, model, prompt, false);
+    }
+    throw new Error(`${r.status} ${t}`);
+  }
   const j = await r.json();
   return j.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 }
@@ -64,7 +76,7 @@ async function ask(p) {
   const fallbackModel = provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
   let model = s.selectedModel || fallbackModel;
   if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(model)
-    || (provider === "gemini" && /-1\.5($|-)/.test(model))) {
+    || (provider === "gemini" && /antigravity|preview|-1\.5($|-)/i.test(model))) {
     model = fallbackModel;
   }
 
@@ -98,7 +110,7 @@ async function testConnection(p = {}) {
   const fallbackModel = provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
   let model = p.model || s.selectedModel || fallbackModel;
   if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(model)
-    || (provider === "gemini" && /-1\.5($|-)/.test(model))) {
+    || (provider === "gemini" && /antigravity|preview|-1\.5($|-)/i.test(model))) {
     model = fallbackModel;
   }
   try {
