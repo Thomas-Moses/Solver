@@ -13,10 +13,37 @@ function getSettings() {
     if (!chrome.runtime?.id) return res({});
     chrome.storage.sync.get(
       ["API_KEY", "extraInstructions", "provider", "selectedModel", "hideIndicator",
-       "autoClick", "debugMode", "panicModifier", "panicKey", "autoNext", "autoSubmit", "minConfidence"],
+       "autoClick", "debugMode", "panicModifier", "panicKey", "autoNext", "autoSubmit", "disarmAfter", "minConfidence"],
       r => res(chrome.runtime.lastError ? {} : r || {})
     );
   });
+}
+
+/* ---------- armed state (chrome.storage.local: armed / runState) ---------- */
+let armed = false;
+
+function getLocalState() {
+  return new Promise(res => {
+    if (!chrome.runtime?.id) return res({});
+    chrome.storage.local.get(["armed", "runState"], r => res(chrome.runtime.lastError ? {} : r || {}));
+  });
+}
+
+async function armedNow() {
+  const local = await getLocalState();
+  armed = !!local.armed;
+  return armed;
+}
+
+function setRunState(runState) {
+  if (!chrome.runtime?.id) return;
+  try { Promise.resolve(chrome.storage.local.set({ runState })).catch(() => {}); } catch {}
+}
+
+async function disarm() {
+  armed = false;
+  if (!chrome.runtime?.id) return;
+  try { await chrome.storage.local.set({ armed: false, runState: "idle" }); } catch {}
 }
 
 /* ---------- status pill ---------- */
@@ -124,13 +151,15 @@ function apply(item, res) {
 
 /* ---------- page flow ---------- */
 async function solvePage() {
+  if (!(await armedNow())) return false;
   const items = parseQuestions();
   if (!items.length) return false;
   setStatus("loading");
+  setRunState("running");
   let answered = 0;
 
   for (const item of items) {
-    if (destroyed) break;
+    if (destroyed || !(await armedNow())) break;
     const t = timeLeft();
     if (t !== null && t < 45) break;
 
@@ -141,7 +170,7 @@ async function solvePage() {
 
     if (!res || res.error) { setStatus("error"); continue; }
 
-    const floor = Number(S.minConfidence ?? 0.75);
+    const floor = Number(S.minConfidence ?? 0.8);
     if (res.confidence >= floor && apply(item, res)) {
       answered++;
       setStatus("ready");
@@ -155,17 +184,19 @@ async function solvePage() {
 
 async function advance() {
   const next = document.querySelector("#id_next, input[name='next'], button[name='next']");
-  if (next) { next.click(); return; }
+  if (next && S.autoNext) { next.click(); return false; }
+  if (!S.autoSubmit) return false;
   const fin = document.querySelector("#id_submitbutton, input[name='finishattempt'], button[name='finishattempt']");
   if (!fin) {
     const all = [...document.querySelectorAll("button, input, a")]
       .find(e => /submit all and finish/i.test((e.textContent || "") + (e.value || "")));
-    if (all) { all.click(); await sleep(1200); confirmDialog(); }
-    return;
+    if (all) { all.click(); await sleep(1200); confirmDialog(); return true; }
+    return false;
   }
   fin.click();
   await sleep(1200);
   confirmDialog();
+  return true;
 }
 
 function confirmDialog() {
@@ -182,26 +213,50 @@ function startButton() {
 }
 
 /* ---------- boot ---------- */
-async function main() {
-  S = await getSettings();
-  if (!S.API_KEY || destroyed) return;
+async function tryRun() {
+  if (destroyed || running) return;
+  if (!(await armedNow())) return;
+  if (!S.API_KEY) return;
 
   const sb = startButton();
-  if (sb) { await sleep(700 + Math.random() * 2000); sb.click(); return; }
+  if (sb) { await sleep(700 + Math.random() * 2000); if (await armedNow()) sb.click(); return; }
 
   if (!document.querySelector(".que, [id^='question-']")) return;
-  if (running) return;
   running = true;
   mountPill();
 
   try {
     const did = await solvePage();
-    if (did && S.autoNext) await advance();
-    else if (did && S.autoSubmit) await advance();
+    if (did && (await armedNow())) {
+      const submitted = await advance();
+      if (submitted && S.disarmAfter) await disarm();
+    }
   } finally {
     running = false;
+    if (armed) setRunState("idle");
   }
 }
+
+async function main() {
+  S = await getSettings();
+  await armedNow();
+  if (destroyed) return;
+  await tryRun();
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync") {
+    // Refresh cached settings live (provider/key/confidence/disarmAfter, ...).
+    getSettings().then(r => { S = { ...(S || {}), ...r }; });
+    return;
+  }
+  if (area !== "local") return;
+  if (changes.armed) {
+    armed = !!changes.armed.newValue;
+    if (!armed) setRunState("idle");
+    else tryRun();
+  }
+});
 
 document.addEventListener("keydown", e => {
   if (!S) return;

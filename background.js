@@ -10,7 +10,6 @@ function buildPrompt(p) {
   const opts = p.options.map((t, i) => `${i + 1}. ${t}`).join("\n");
   return [
     p.extra ? `Course/lecturer context: ${p.extra}` : "",
-    p.context ? `Reference material:\n${p.context}` : "",
     `Question type: ${p.type}`,
     `Question:\n${p.stem}`,
     opts ? `Options:\n${opts}` : ""
@@ -58,10 +57,9 @@ function parseJson(raw) {
 
 async function ask(p) {
   const s = await chrome.storage.sync.get(["API_KEY", "provider", "selectedModel", "extraInstructions"]);
-  const ctx = await chrome.storage.local.get(["courseContext"]);
   if (!s.API_KEY) return { error: "no-key" };
 
-  const prompt = buildPrompt({ ...p, extra: s.extraInstructions, context: ctx.courseContext });
+  const prompt = buildPrompt({ ...p, extra: s.extraInstructions });
   const model = s.selectedModel || (s.provider === "gemini" ? "gemini-2.0-flash" : s.provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini");
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -86,7 +84,29 @@ async function ask(p) {
   }
 }
 
+async function testConnection(p = {}) {
+  const s = await chrome.storage.sync.get(["API_KEY", "provider", "selectedModel"]);
+  const key = (p.apiKey || s.API_KEY || "").trim();
+  if (!key) return { error: "no-key" };
+  const provider = p.provider || s.provider || "openai";
+  const model = p.model || s.selectedModel ||
+    (provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini");
+  try {
+    const raw = provider === "gemini"
+      ? await callGemini(key, model, 'Reply with STRICT JSON only: {"ok":true}')
+      : await callOpenAICompatible(
+          provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1",
+          key, model, 'Reply with STRICT JSON only: {"ok":true}');
+    const j = parseJson(raw);
+    if (!j) throw new Error("unparseable response");
+    return { ok: true, model };
+  } catch (e) {
+    return { error: String(e) };
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg?.type === "ask") { ask(msg.payload).then(reply); return true; }
+  if (msg?.type === "test") { testConnection(msg.payload || {}).then(reply); return true; }
 });
 chrome.runtime.onConnect.addListener(p => p.onMessage.addListener(() => {}));

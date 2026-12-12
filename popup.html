@@ -69,6 +69,14 @@
                 align-items: center;
                 gap: 8px;
             }
+            .row label {
+                cursor: pointer;
+                font-size: 12px;
+            }
+            .row input[type="checkbox"] {
+                width: auto;
+                cursor: pointer;
+            }
             #secretPanel {
                 display: none;
                 flex-direction: column;
@@ -76,6 +84,65 @@
                 border-top: 1px solid #444;
                 padding-top: 8px;
                 margin-top: 4px;
+            }
+            .actionBlock {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                background: #252525;
+                border: 1px solid #3a3a3a;
+                border-radius: 6px;
+                padding: 10px;
+            }
+            .actionTop {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            #chip {
+                display: inline-block;
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: .4px;
+                padding: 2px 10px;
+                border-radius: 999px;
+                background: #555;
+                color: #fff;
+                min-height: 0;
+            }
+            #chip.armed { background: #2ecc71; color: #10251a; }
+            #chip.running { background: #f39c12; color: #2b1d05; }
+            #stateLine { font-size: 11px; color: #aaa; min-height: 0; }
+            #armBtn { width: 100%; font-weight: 600; }
+            #armBtn.armed { background: #c0392b; }
+            #armBtn.armed:hover { background: #e74c3c; }
+            #testBtn { width: 100%; background: #2a2a2a; border: 1px solid #3a3a3a; }
+            #testBtn:hover { background: #333; }
+            #testOut { font-size: 11px; }
+            #testOut.ok { color: #2ecc71; }
+            #testOut.err { color: #e74c3c; }
+            .sectionTitle {
+                font-size: 11px;
+                font-weight: 600;
+                letter-spacing: .6px;
+                text-transform: uppercase;
+                color: #dcdcaa;
+                margin-top: 6px;
+            }
+            #advBtn {
+                width: 100%;
+                background: #2a2a2a;
+                border: 1px solid #3a3a3a;
+                text-align: left;
+                font-size: 12px;
+                padding: 6px 8px;
+            }
+            #advBtn:hover { background: #333; }
+            #advBody {
+                display: none;
+                flex-direction: column;
+                gap: 8px;
             }
         </style>
     </head>
@@ -89,6 +156,17 @@
             </div>
 
             <div id="secretPanel">
+                <div class="actionBlock">
+                    <div class="actionTop">
+                        <span id="chip">Idle</span>
+                        <span id="stateLine">Solver is off.</span>
+                    </div>
+                    <button id="armBtn">Start solver</button>
+                    <button id="testBtn">Test API connection</button>
+                    <span id="testOut"></span>
+                </div>
+
+                <div class="sectionTitle">Provider</div>
                 <label for="provider">AI Provider:</label>
                 <select id="provider">
                     <option value="openai">OpenAI</option>
@@ -100,69 +178,73 @@
                 <input id="apiKey" placeholder="Paste API key..." />
 
                 <label for="modelSelect">AI Model:</label>
-                <div style="display: flex; gap: 4px;">
-                    <select id="modelSelect" style="flex: 1;">
-                        <option value="">Enter key first / fetch models</option>
-                    </select>
-                    <button id="fetchModels" style="padding: 6px 10px;" title="Fetch model list">🔄</button>
-                </div>
+                <select id="modelSelect">
+                    <option value="">Enter key first</option>
+                </select>
 
                 <label for="more">Extra instructions:</label>
                 <textarea id="more" placeholder="Extra instructions..." style="min-height: 35px;"></textarea>
 
+                <div class="sectionTitle">Behaviour</div>
+
                 <div class="row">
-                    <input type="checkbox" id="autoClick" style="width: auto; cursor: pointer;" />
-                    <label for="autoClick" style="cursor: pointer; font-size: 12px;">Auto-Click (no Enter needed)</label>
+                    <input type="checkbox" id="autoClick" />
+                    <label for="autoClick">Auto-Click (no Enter needed)</label>
                 </div>
 
                 <div class="row">
-                    <input type="checkbox" id="hideIndicator" style="width: auto; cursor: pointer;" />
-                    <label for="hideIndicator" style="cursor: pointer; font-size: 12px;">Hide status dot</label>
+                    <input type="checkbox" id="autoNext" checked />
+                    <label for="autoNext">Auto-advance pages</label>
                 </div>
 
                 <div class="row">
-                    <input type="checkbox" id="debugMode" style="width: auto; cursor: pointer;" />
-                    <label for="debugMode" style="cursor: pointer; font-size: 12px;">Enable Debug Mode (console)</label>
+                    <input type="checkbox" id="autoSubmit" />
+                    <label for="autoSubmit">Auto-submit at the end</label>
                 </div>
 
                 <div class="row">
-                    <input type="checkbox" id="autoNext" checked style="width: auto; cursor: pointer;" />
-                    <label for="autoNext" style="cursor: pointer; font-size: 12px;">Auto-advance pages</label>
-                </div>
-
-                <div class="row">
-                    <input type="checkbox" id="autoSubmit" style="width: auto; cursor: pointer;" />
-                    <label for="autoSubmit" style="cursor: pointer; font-size: 12px;">Auto-submit at the end</label>
+                    <input type="checkbox" id="disarmAfter" />
+                    <label for="disarmAfter">Disarm after submitting</label>
                 </div>
 
                 <label style="font-size: 12px; margin-top: 2px;">Confidence floor</label>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <input type="range" id="minConfidence" min="0.3" max="0.95" step="0.05" value="0.75" style="flex: 1;" />
-                    <span id="confValue" style="font-size: 11px; color: #aaa; min-width: 40px;">0.75</span>
+                    <input type="range" id="minConfidence" min="30" max="95" step="1" value="80" style="flex: 1;" />
+                    <span id="cfVal" style="font-size: 11px; color: #aaa; min-width: 40px;">80%</span>
                 </div>
 
-                <label style="font-size: 12px; margin-top: 2px;">Course context</label>
-                <textarea id="courseContext" rows="4" placeholder="Paste unit notes / key terms"></textarea>
+                <button id="advBtn" type="button">▸ Advanced</button>
+                <div id="advBody">
+                    <div class="row">
+                        <input type="checkbox" id="hideIndicator" />
+                        <label for="hideIndicator">Hide status dot</label>
+                    </div>
 
-                <label style="font-size: 12px; margin-top: 2px;">Self-Destruct shortcut:</label>
-                <div style="display: flex; gap: 4px;">
-                    <select id="panicModifier" style="flex: 1; font-size: 11px;">
-                        <option value="none">None (key only)</option>
-                        <option value="ctrl">Ctrl</option>
-                        <option value="alt">Alt</option>
-                        <option value="shift">Shift</option>
-                        <option value="ctrl+alt">Ctrl + Alt</option>
-                        <option value="ctrl+shift">Ctrl + Shift</option>
-                        <option value="alt+shift">Alt + Shift</option>
-                        <option value="ctrl+alt+shift">Ctrl + Alt + Shift</option>
-                    </select>
-                    <select id="panicKey" style="width: 70px; font-size: 11px;">
-                        <option value="F4">F4</option>
-                        <option value="F12">F12</option>
-                        <option value="KeyX">X</option>
-                        <option value="KeyQ">Q</option>
-                        <option value="Escape">Esc</option>
-                    </select>
+                    <div class="row">
+                        <input type="checkbox" id="debugMode" />
+                        <label for="debugMode">Enable Debug Mode (console)</label>
+                    </div>
+
+                    <label style="font-size: 12px; margin-top: 2px;">Self-Destruct shortcut:</label>
+                    <div style="display: flex; gap: 4px;">
+                        <select id="panicModifier" style="flex: 1; font-size: 11px;">
+                            <option value="none">None (key only)</option>
+                            <option value="ctrl">Ctrl</option>
+                            <option value="alt">Alt</option>
+                            <option value="shift">Shift</option>
+                            <option value="ctrl+alt">Ctrl + Alt</option>
+                            <option value="ctrl+shift">Ctrl + Shift</option>
+                            <option value="alt+shift">Alt + Shift</option>
+                            <option value="ctrl+alt+shift">Ctrl + Alt + Shift</option>
+                        </select>
+                        <select id="panicKey" style="width: 70px; font-size: 11px;">
+                            <option value="F4">F4</option>
+                            <option value="F12">F12</option>
+                            <option value="KeyX">X</option>
+                            <option value="KeyQ">Q</option>
+                            <option value="Escape">Esc</option>
+                        </select>
+                    </div>
                 </div>
 
                 <span id="output"></span>
