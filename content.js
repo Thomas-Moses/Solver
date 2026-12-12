@@ -168,6 +168,7 @@ async function solvePage() {
       payload: { stem: item.stem, type: item.type, options: item.inputs.map(optionText) }
     });
 
+    if (destroyed || !(await armedNow())) break; // Stopped (or panic) during the API call: don't apply.
     if (!res || res.error) { setStatus("error"); continue; }
 
     const floor = Number(S.minConfidence ?? 0.8);
@@ -215,17 +216,17 @@ function startButton() {
 /* ---------- boot ---------- */
 async function tryRun() {
   if (destroyed || running) return;
-  if (!(await armedNow())) { if (pill) pill.title = "Idle — not armed (popup → Start solver)"; return; }
-  if (!S?.API_KEY) { if (pill) pill.title = "Idle — no API key saved"; return; }
-
-  const sb = startButton();
-  if (sb) { await sleep(700 + Math.random() * 2000); if (await armedNow()) sb.click(); return; }
-
-  if (!document.querySelector(".que, [id^='question-']")) return;
-  running = true;
-  mountPill();
-
+  running = true; // Reserve synchronously, before any await, so retries can't interleave.
   try {
+    if (!(await armedNow())) { if (pill) pill.title = "Idle — not armed (popup → Start solver)"; return; }
+    if (!S?.API_KEY) { if (pill) pill.title = "Idle — no API key saved"; return; }
+
+    const sb = startButton();
+    if (sb) { await sleep(700 + Math.random() * 2000); if (await armedNow()) sb.click(); return; }
+
+    if (!document.querySelector(".que, [id^='question-']")) return;
+    mountPill();
+
     const did = await solvePage();
     if (did && (await armedNow())) {
       const submitted = await advance();
@@ -250,14 +251,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "sync") {
     // Refresh cached settings live (provider/key/confidence/disarmAfter, ...),
     // then retry — e.g. API key saved after this page already loaded.
-    getSettings().then(r => { S = { ...(S || {}), ...r }; mountPill(); tryRun(); });
+    getSettings().then(r => { S = { ...(S || {}), ...r }; mountPill(); if (!running) tryRun(); });
     return;
   }
   if (area !== "local") return;
   if (changes.armed) {
     armed = !!changes.armed.newValue;
-    if (!armed) setRunState("idle");
-    else tryRun();
+    if (!armed) {
+      // Stop != self-destruct: destroyed stays reserved for the panic key, pill stays mounted.
+      // running is cleared by tryRun's finally; the in-flight loop breaks on its armedNow() checks.
+      setRunState("idle");
+      if (pill) { pill.title = "Idle — not armed (popup → Start solver)"; pill.style.background = "#777"; }
+    }
+    else if (!running) tryRun();
   }
 });
 
