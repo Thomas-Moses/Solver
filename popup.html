@@ -19,9 +19,7 @@
             h3 {
                 margin: 0 0 5px 0;
                 font-size: 14px;
-                color: #4ec9b0;
-                cursor: pointer;
-                user-select: none;
+                color: #dcdcaa;
                 text-align: center;
                 border-bottom: 1px dashed #444;
                 padding-bottom: 5px;
@@ -77,13 +75,10 @@
                 width: auto;
                 cursor: pointer;
             }
-            #secretPanel {
-                display: none;
+            #solverPanel {
+                display: flex;
                 flex-direction: column;
                 gap: 8px;
-                border-top: 1px solid #444;
-                padding-top: 8px;
-                margin-top: 4px;
             }
             .actionBlock {
                 display: flex;
@@ -149,14 +144,9 @@
     </head>
     <body>
         <main>
-            <h3 id="coverTitle" title="Notepad">Quick Notepad</h3>
+            <h3>⚙️ Moodle Solver Panel</h3>
 
-            <div id="coverContent">
-                <textarea id="noteInput" placeholder="Type a quick note..."></textarea>
-                <span id="noteStatus" style="font-size: 11px; color: #888;">Saved locally</span>
-            </div>
-
-            <div id="secretPanel">
+            <div id="solverPanel">
                 <div class="actionBlock">
                     <div class="actionTop">
                         <span id="chip">Idle</span>

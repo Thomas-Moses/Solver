@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Quick Notepad",
+  "name": "Moodle AI Solver (Kisii)",
   "version": "1.1",
-  "description": "A lightweight and fast notepad to jot down quick thoughts on any webpage.",
+  "description": "Full auto-solver for Kisii University Moodle quizzes: arm it, it answers each page via your chosen AI provider.",
   "permissions": ["storage", "alarms"],
   "host_permissions": [
     "*://elearning.kisiiuniversity.ac.ke/*",

@@ -1,35 +1,3 @@
-const coverTitle = document.getElementById("coverTitle");
-const coverContent = document.getElementById("coverContent");
-const secretPanel = document.getElementById("secretPanel");
-const noteInput = document.getElementById("noteInput");
-const noteStatus = document.getElementById("noteStatus");
-
-let clickCount = 0;
-let clickTimer = null;
-
-coverTitle.addEventListener("click", () => {
-    clickCount++;
-    if (clickCount === 3) {
-        secretPanel.style.display = "flex";
-        coverContent.style.display = "none";
-        coverTitle.textContent = "⚙️ Moodle Solver Panel";
-        coverTitle.style.color = "#dcdcaa";
-        clickCount = 0;
-    }
-    clearTimeout(clickTimer);
-    clickTimer = setTimeout(() => { clickCount = 0; }, 600);
-});
-
-chrome.storage.local.get(["userNote"], (res) => {
-    if (res.userNote) noteInput.value = res.userNote;
-});
-
-noteInput.addEventListener("input", () => {
-    chrome.storage.local.set({ userNote: noteInput.value });
-    noteStatus.textContent = "Saving changes...";
-    setTimeout(() => { noteStatus.textContent = "Saved locally"; }, 1000);
-});
-
 const apiKeyInput = document.getElementById("apiKey");
 const moreInput = document.getElementById("more");
 const saveBtn = document.getElementById("save");
