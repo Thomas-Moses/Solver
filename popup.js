@@ -233,6 +233,47 @@ async function loadModels(provider, apiKey, selectedModel = "") {
   }
 }
 
+async function directTest(apiKey, provider, model) {
+  // Fallback used only when the service worker does not reply: test the provider
+  // directly from the popup (host permissions allow this) to isolate worker vs API faults.
+  const FALLBACK = { gemini: "gemini-2.0-flash", groq: "llama-3.1-8b-instant", openai: "gpt-4o-mini" };
+  let m = model || FALLBACK[provider] || FALLBACK.openai;
+  if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(m)) m = FALLBACK[provider] || FALLBACK.openai;
+  const prompt = 'Reply with STRICT JSON only: {"ok":true}';
+  if (provider === "gemini") {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+        })
+      }
+    );
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    if (!j.candidates?.[0]?.content?.parts?.[0]?.text) throw new Error("empty Gemini response");
+  } else {
+    const base = provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
+    const r = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: m,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.2,
+        max_tokens: 50
+      })
+    });
+    if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    if (!j.choices?.[0]?.message?.content) throw new Error("empty provider response");
+  }
+  return { model: m };
+}
+
 $("testBtn").addEventListener("click", async () => {
   const output = $("testOut");
   output.dataset.kind = "";
@@ -271,21 +312,29 @@ $("testBtn").addEventListener("click", async () => {
         type: "test",
         payload: { apiKey: currentKey, provider: providerSelect.value, model: modelSelect.value || undefined }
       }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 25000))
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
     ]);
 
     if (response && response.ok) {
       output.dataset.kind = "success";
       output.textContent = `Connection OK${response.model ? ` (${response.model})` : ""}.`;
-    } else {
+    } else if (response && response.error && !String(response.error).startsWith("worker:")) {
+      // Worker replied and the provider itself said no: surface that verbatim.
       output.dataset.kind = "error";
-      output.textContent = `Connection failed: ${(response && response.error) || "No response from the extension worker — reload it at chrome://extensions, reopen this popup, and check the service-worker console there for errors"}`;
+      output.textContent = `Connection failed: ${response.error}`;
+    } else {
+      throw new Error("worker-unreachable");
     }
   } catch (error) {
-    output.dataset.kind = "error";
-    output.textContent = `Connection failed: ${error.message === "timeout"
-      ? "worker timed out after 25s — reload the extension at chrome://extensions, reopen this popup, and check the service-worker console there for errors"
-      : error.message || "Could not reach the extension service worker"}`;
+    // Worker silent/timed out/internal error: test the provider directly from the popup.
+    try {
+      const direct = await directTest(currentKey, providerSelect.value, modelSelect.value);
+      output.dataset.kind = "success";
+      output.textContent = `Connection OK (${direct.model}) via direct test — but the extension worker is unreachable, so the solver cannot run yet. Remove and re-add the extension at chrome://extensions.`;
+    } catch (directError) {
+      output.dataset.kind = "error";
+      output.textContent = `Connection failed: worker unreachable (${error.message === "timeout" ? "timeout" : "no reply"}); direct test: ${directError.message || directError}`;
+    }
   }
   void refreshDiag();
 });
