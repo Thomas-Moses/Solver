@@ -60,19 +60,20 @@ async function ask(p) {
   if (!s.API_KEY) return { error: "no-key" };
 
   const prompt = buildPrompt({ ...p, extra: s.extraInstructions });
-  const fallbackModel = s.provider === "gemini" ? "gemini-2.0-flash" : s.provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
+  const provider = s.provider || (String(s.selectedModel || "").startsWith("gemini-") ? "gemini" : "openai");
+  const fallbackModel = provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
   let model = s.selectedModel || fallbackModel;
   if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(model)
-    || (s.provider === "gemini" && /-1\.5($|-)/.test(model))) {
+    || (provider === "gemini" && /-1\.5($|-)/.test(model))) {
     model = fallbackModel;
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const raw = s.provider === "gemini"
+      const raw = provider === "gemini"
         ? await callGemini(s.API_KEY, model, prompt)
         : await callOpenAICompatible(
-            s.provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1",
+            provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1",
             s.API_KEY, model, prompt);
 
       const j = parseJson(raw);
@@ -116,6 +117,13 @@ async function testConnection(p = {}) {
 
 chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   const fail = (e) => reply({ error: `worker: ${String(e?.message || e)}` });
+  if (msg?.type === "ping") {
+    chrome.storage.sync.get(["API_KEY", "provider", "selectedModel"]).then(
+      (s) => reply({ pong: true, hasKey: !!s.API_KEY, provider: s.provider || null, model: s.selectedModel || null }),
+      fail
+    );
+    return true;
+  }
   if (msg?.type === "ask") { ask(msg.payload).then(reply, fail); return true; }
   if (msg?.type === "test") { testConnection(msg.payload || {}).then(reply, fail); return true; }
 });

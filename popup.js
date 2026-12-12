@@ -83,8 +83,17 @@ async function refreshDiag() {
       : injectsHere
         ? "Injected: NO reply on a matched host — reload extension + tab"
         : "Injected: no — host/path not in manifest matches";
+    let worker = "dead";
+    try {
+      const pong = await Promise.race([
+        chrome.runtime.sendMessage({ type: "ping" }),
+        new Promise((r) => setTimeout(() => r(null), 3000))
+      ]);
+      if (pong?.pong) worker = `ok (${pong.provider || "provider UNSET"} / ${pong.model || "no model"})`;
+      else if (pong) worker = "error reply";
+    } catch {}
     diagLineEl.textContent =
-      `Page: ${where} • Armed: ${armed ? "yes" : "no"} • Key: ${realKey ? "saved" : "missing"} • ${injected}`;
+      `Page: ${where} • Armed: ${armed ? "yes" : "no"} • Key: ${realKey ? "saved" : "missing"} • Worker: ${worker} • ${injected}`;
   } catch (e) {
     diagLineEl.textContent = `Diagnostic failed: ${e}`;
   }
@@ -295,6 +304,11 @@ chrome.storage.sync.get(
 
     const provider = result.provider || "gemini";
     providerSelect.value = provider;
+    if (!result.provider) {
+      // Persist the UI default so background/content never see an unset provider
+      // paired with a Gemini model (OpenAI endpoint would reject it).
+      chrome.storage.sync.set({ provider }).catch(() => {});
+    }
 
     paintToggle($("autoClick"), result.autoClick === true);
     paintToggle($("autoNext"), result.autoNext !== false);

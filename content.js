@@ -163,10 +163,18 @@ async function solvePage() {
     const t = timeLeft();
     if (t !== null && t < 45) break;
 
-    const res = await chrome.runtime.sendMessage({
-      type: "ask",
-      payload: { stem: item.stem, type: item.type, options: item.inputs.map(optionText) }
-    });
+    let res;
+    try {
+      res = await chrome.runtime.sendMessage({
+        type: "ask",
+        payload: { stem: item.stem, type: item.type, options: item.inputs.map(optionText) }
+      });
+    } catch (e) {
+      // Worker unreachable: fail fast instead of hanging orange on every question.
+      setStatus("error");
+      if (S?.debugMode) console.error("[MoodleSolver] ask failed:", e);
+      break;
+    }
 
     if (destroyed || !(await armedNow())) break; // Stopped (or panic) during the API call: don't apply.
     if (!res || res.error) { setStatus("error"); continue; }
