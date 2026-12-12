@@ -60,7 +60,12 @@ async function ask(p) {
   if (!s.API_KEY) return { error: "no-key" };
 
   const prompt = buildPrompt({ ...p, extra: s.extraInstructions });
-  const model = s.selectedModel || (s.provider === "gemini" ? "gemini-2.0-flash" : s.provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini");
+  const fallbackModel = s.provider === "gemini" ? "gemini-2.0-flash" : s.provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
+  let model = s.selectedModel || fallbackModel;
+  if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(model)
+    || (s.provider === "gemini" && /-1\.5($|-)/.test(model))) {
+    model = fallbackModel;
+  }
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -89,8 +94,12 @@ async function testConnection(p = {}) {
   const key = (p.apiKey || s.API_KEY || "").trim();
   if (!key) return { error: "no-key" };
   const provider = p.provider || s.provider || "openai";
-  const model = p.model || s.selectedModel ||
-    (provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini");
+  const fallbackModel = provider === "gemini" ? "gemini-2.0-flash" : provider === "groq" ? "llama-3.1-8b-instant" : "gpt-4o-mini";
+  let model = p.model || s.selectedModel || fallbackModel;
+  if (/embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e/i.test(model)
+    || (provider === "gemini" && /-1\.5($|-)/.test(model))) {
+    model = fallbackModel;
+  }
   try {
     const raw = provider === "gemini"
       ? await callGemini(key, model, 'Reply with STRICT JSON only: {"ok":true}')

@@ -167,13 +167,18 @@ async function getProviderModels(provider, apiKey) {
     return (data.models || [])
       .filter((model) => (model.supportedGenerationMethods || []).includes("generateContent"))
       .map((model) => (model.name || "").replace(/^models\//, ""))
-      .filter(Boolean)
+      .filter((id) => id && !/embedding|aqa|imagen|-1\.5($|-)/.test(id))
       .sort();
   }
 
-  return (data.data || [])
-    .map((model) => model.id)
-    .filter((id) => typeof id === "string" && id.length > 0)
+  const ids = (data.data || []).map((model) => model.id).filter((id) => typeof id === "string" && id.length > 0);
+  if (provider === "openai") {
+    return ids
+      .filter((id) => /^(gpt-|chatgpt-|o[134]-)/.test(id) && !/instruct|audio|realtime|transcribe|tts|embedding|whisper/.test(id))
+      .sort();
+  }
+  return ids
+    .filter((id) => !/embedding|whisper|tts|audio|playai/.test(id))
     .sort();
 }
 
@@ -208,7 +213,8 @@ async function loadModels(provider, apiKey, selectedModel = "") {
     if (selectedModel && models.includes(selectedModel)) {
       modelSelect.value = selectedModel;
     } else {
-      modelSelect.selectedIndex = 0;
+      const preferred = { openai: "gpt-4o-mini", groq: "llama-3.1-8b-instant", gemini: "gemini-2.0-flash" }[provider];
+      modelSelect.value = preferred && models.includes(preferred) ? preferred : models[0];
       await persist({ selectedModel: modelSelect.value });
     }
   } catch (error) {
@@ -222,7 +228,13 @@ $("testBtn").addEventListener("click", async () => {
   const output = $("testOut");
   output.dataset.kind = "";
 
-  const currentKey = apiKeyInput.value.trim();
+  let currentKey = apiKeyInput.value.trim();
+  if (!currentKey) {
+    // Popup may have been tested before the initial sync load populated the field.
+    const stored = await chrome.storage.sync.get("API_KEY").catch(() => ({}));
+    currentKey = (stored.API_KEY || realKey || "").trim();
+    if (currentKey) apiKeyInput.value = currentKey;
+  }
   if (!currentKey) {
     output.dataset.kind = "error";
     output.textContent = "Enter your API key first.";
@@ -239,20 +251,16 @@ $("testBtn").addEventListener("click", async () => {
 
   try {
     const response = await chrome.runtime.sendMessage({
-      type: "ask",
-      payload: {
-        stem: "Reply with choice 1.",
-        type: "single",
-        options: ["yes", "no"]
-      }
+      type: "test",
+      payload: { apiKey: currentKey, provider: providerSelect.value, model: modelSelect.value || undefined }
     });
 
-    if (response && !response.error) {
+    if (response && response.ok) {
       output.dataset.kind = "success";
-      output.textContent = "Connection OK.";
+      output.textContent = `Connection OK${response.model ? ` (${response.model})` : ""}.`;
     } else {
       output.dataset.kind = "error";
-      output.textContent = `Connection failed: ${response?.error || "No response from the extension"}`;
+      output.textContent = `Connection failed: ${(response && response.error) || "No response from the extension"}`;
     }
   } catch (error) {
     output.dataset.kind = "error";
