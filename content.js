@@ -267,6 +267,21 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+  if (msg?.type !== "diag") return;
+  reply({
+    injected: true,
+    armed,
+    hasKey: !!S?.API_KEY,
+    questions: document.querySelectorAll(".que, [id^='question-']").length,
+    stems: document.querySelectorAll(".qtext").length,
+    pillTitle: pill?.title || null,
+    pillVisible: !!pill?.isConnected,
+    running,
+    destroyed
+  });
+});
+
 document.addEventListener("keydown", e => {
   if (!S) return;
   const mod = S.panicModifier || "none";

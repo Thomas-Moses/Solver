@@ -51,12 +51,37 @@ const armBtn = document.getElementById("armBtn");
 const stateLineEl = document.getElementById("stateLine");
 const testBtn = document.getElementById("testBtn");
 const testOutEl = document.getElementById("testOut");
+const diagLineEl = document.getElementById("diagLine");
 const advBtn = document.getElementById("advBtn");
 const advBodyEl = document.getElementById("advBody");
 
 let realKey = "";
 let armed = false;
 let runState = "idle";
+
+async function refreshDiag() {
+    if (!diagLineEl) return;
+    try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        let host = "", path = "";
+        try { const u = new URL(tab?.url || ""); host = u.host; path = u.pathname; } catch {}
+        const injectsHere = host === "elearning.kisiiuniversity.ac.ke" && path.startsWith("/mod/quiz/");
+        let diag = null;
+        if (tab?.id) {
+            try { diag = await chrome.tabs.sendMessage(tab.id, { type: "diag" }); } catch {}
+        }
+        const where = host ? `${host}${path}` : "Tab URL unreadable (host not permitted)";
+        const injected = diag
+            ? `Injected: yes — Q:${diag.questions}, pill: ${diag.pillTitle || "hidden"}`
+            : injectsHere
+                ? "Injected: NO reply on a matched host — reload extension + tab"
+                : "Injected: no — host/path not in manifest matches";
+        diagLineEl.textContent =
+            `${where} • Armed: ${armed ? "yes" : "no"} • Key: ${realKey ? "saved" : "missing"} • ${injected}`;
+    } catch (e) {
+        diagLineEl.textContent = `Diagnostic failed: ${e}`;
+    }
+}
 
 function paint() {
     chipEl.className = "";
@@ -81,6 +106,7 @@ function paint() {
             ? "Armed — open a quiz page and it will solve automatically."
             : "Armed, but no API key saved yet.";
     }
+    refreshDiag();
 }
 
 function currentEnteredKey() {
