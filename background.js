@@ -4,8 +4,8 @@ const SYSTEM =
   "choice is the 1-based option number, or an array for multi-select. For short answer or essay set choice 0 and put the text in answer_text, wrapped as FINAL_ANSWER: [text]. " +
   "For matching, choice is an array of option indices in dropdown order. If genuinely unsure use choice 0 and confidence below 0.4.";
 
-const STRONG = { openai: "gpt-4o", groq: "llama-3.3-70b-versatile", gemini: "gemini-2.5-pro" };
-const FALLBACK = { openai: "gpt-4o-mini", groq: "llama-3.1-8b-instant", gemini: "gemini-2.0-flash" };
+const STRONG = { openai: "gpt-4o", groq: "llama-3.3-70b-versatile", gemini: "gemini-3.5-flash" };
+const FALLBACK = { openai: "gpt-4o-mini", groq: "llama-3.1-8b-instant", gemini: "gemini-3.5-flash-lite" };
 
 const NON_CHAT_RE = /embedding|whisper|tts|audio|realtime|transcribe|babbage|davinci|dall-e|antigravity|preview|-1\.5(?:$|-)/i;
 
@@ -14,6 +14,10 @@ function resolveModel(provider, requested, source = "ask") {
   if (!requested) return fb;
   if (NON_CHAT_RE.test(requested)) {
     console.warn(`[MoodleSolver] ${source}: rejecting non-chat/JSON-less model "${requested}" for ${provider}, using "${fb}"`);
+    return fb;
+  }
+  if (provider === "gemini" && /^gemini-2\./i.test(requested)) {
+    console.warn(`[MoodleSolver] ${source}: model "${requested}" retired by Google, using "${fb}"`);
     return fb;
   }
   return requested;

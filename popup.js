@@ -109,7 +109,7 @@ async function loadModels(provider, key, selected = "") {
       const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${key}` } });
       models = ((await r.json()).data || []).map(m => m.id);
     } else {
-      models = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-pro"];
+      models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash"];
     }
   } catch { models = []; }
   sel.innerHTML = models.length ? "" : "<option value=''>—</option>";
