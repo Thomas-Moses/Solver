@@ -21,6 +21,11 @@
   #chip[data-s="armed"] .dot { background: #1a5cf5; }
   #chip[data-s="running"] { background: #dcf5e5; color: #14804a; }
   #chip[data-s="running"] .dot { background: #17a35c; }
+  #chip[data-s="paused"] { background: #f3e8fd; color: #8e44ad; }
+  #chip[data-s="paused"] .dot { background: #8e44ad; }
+  #pauseBtn { flex: none; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 9px;
+              background: #fff; color: var(--text); font: 600 12.5px inherit; cursor: pointer; }
+  #pauseBtn:hover { border-color: #8e44ad; color: #8e44ad; }
   #armBtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 9px;
             padding: 15px; border: 0; border-radius: 12px; background: var(--accent);
             color: #fff; font: 600 17px inherit; cursor: pointer;
@@ -81,6 +86,7 @@
     <div class="brand">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="#1a5cf5"><path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6L17.6 17l-2.6-.9 2.6-.9z"/></svg>Moodle Solver
     </div>
+    <button id="pauseBtn" type="button" hidden>Pause</button>
     <div id="chip" data-s="off"><span class="dot"></span><span id="chipText">Solver off</span></div>
   </header>
 
@@ -140,6 +146,10 @@
       <div class="row">
         <div class="lbl">Disarm after submitting</div>
         <button class="tg" id="disarmAfter" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button>
+      </div>
+      <div class="row">
+        <div><div class="lbl">Disarm on leaving quiz</div><div class="sub">Stop when you leave the quiz</div></div>
+        <button class="tg" id="disarmOnLeave" data-on="1" aria-pressed="true"><span class="knob"></span><span class="lab">ON</span></button>
       </div>
       <div style="padding-top:11px">
         <div class="cfTop"><span class="lbl">Confidence floor</span><span id="cfVal">75%</span></div>

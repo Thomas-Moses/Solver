@@ -1,7 +1,9 @@
 const $ = id => document.getElementById(id);
 const armBtn = $("armBtn"), armLabel = $("armLabel"), armIcon = $("armIcon");
-const chip = $("chip"), chipText = $("chipText"), saved = $("saved");
-let armed = false, saveTimer = null, flashTimer = null;
+const chip = $("chip"), chipText = $("chipText"), saved = $("saved"), pauseBtn = $("pauseBtn");
+let armed = false, paused = false, runState = "idle", lastBeat = 0, saveTimer = null, flashTimer = null;
+
+const staleRun = () => runState === "running" && Date.now() - lastBeat > 20000;
 
 function paintToggle(el, on) {
   el.dataset.on = on ? "1" : "0";
@@ -30,18 +32,33 @@ function persist(sync, local) {
 const debounced = (fn, ms = 350) => (...a) => { clearTimeout(saveTimer); saveTimer = setTimeout(() => fn(...a), ms); };
 
 function paintArm() {
+  if (staleRun()) runState = "idle";
   armBtn.dataset.armed = armed ? "1" : "0";
   armLabel.textContent = armed ? "Stop solver" : "Start solver";
   armIcon.innerHTML = armed
     ? '<rect x="3.5" y="3.5" width="9" height="9" rx="1.4"/>'
     : '<path d="M4 2.5l9 5.5-9 5.5z"/>';
+  if (pauseBtn) {
+    pauseBtn.hidden = !armed;
+    pauseBtn.textContent = paused ? "Resume" : "Pause";
+  }
   if (!armed) { chip.dataset.s = "off"; chipText.textContent = "Solver off"; }
+  else if (paused) { chip.dataset.s = "paused"; chipText.textContent = "Paused"; }
+  else if (runState === "running") { chip.dataset.s = "running"; chipText.textContent = "Running"; }
+  else { chip.dataset.s = "armed"; chipText.textContent = "Armed"; }
 }
 armBtn.addEventListener("click", () => {
   armed = !armed;
-  chrome.storage.local.set({ armed, runState: "idle" });
+  if (!armed) paused = false;
+  runState = "idle";
+  chrome.storage.local.set({ armed, paused, runState: "idle" });
   paintArm();
-  if (armed) { chip.dataset.s = "armed"; chipText.textContent = "Armed"; }
+});
+if (pauseBtn) pauseBtn.addEventListener("click", async () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? "Resume" : "Pause";
+  await persist(null, { paused });
+  paintArm();
 });
 
 [["advBtn", "advBody"], ["advBtn2", "advBody2"]].forEach(([b, p]) => {
@@ -67,7 +84,7 @@ $("testBtn").addEventListener("click", async () => {
   out.textContent = "Testing…";
   try {
     const r = await Promise.race([
-      chrome.runtime.sendMessage({ type: "test" }),
+      chrome.runtime.sendMessage({ type: "test", payload: { apiKey: realKey, provider: $("provider").value, model: $("modelSelect").value } }),
       new Promise((_, rej) => setTimeout(() => rej(new Error("worker unreachable (no reply in 15s) — reload the extension at chrome://extensions")), 15000))
     ]);
     if (r && r.ok !== false && !r.error) { out.style.color = "#14804a"; out.textContent = `Connection OK (${r.provider || $("provider").value}: ${r.model || $("modelSelect").value || "default"}).`; }
@@ -104,15 +121,18 @@ async function loadModels(provider, key, selected = "") {
   });
 }
 
-chrome.storage.local.get(["armed", "runState"], r => {
+chrome.storage.local.get(["armed", "runState", "lastBeat", "paused"], r => {
   armed = r.armed === true;
+  paused = r.paused === true;
+  lastBeat = r.lastBeat || 0;
+  runState = r.runState || "idle";
+  if (staleRun()) runState = "idle";
   paintArm();
-  if (armed) { chip.dataset.s = "armed"; chipText.textContent = "Armed"; }
 });
 
 chrome.storage.sync.get(
   ["API_KEY", "provider", "selectedModel", "extraInstructions", "autoClick", "autoNext",
-   "autoSubmit", "disarmAfter", "minConfidence", "hideIndicator", "debugMode", "panicModifier", "panicKey"],
+   "autoSubmit", "disarmAfter", "disarmOnLeave", "minConfidence", "hideIndicator", "debugMode", "panicModifier", "panicKey"],
   r => {
     realKey = r.API_KEY || "";
     $("apiKey").value = realKey ? "•".repeat(12) : "";
@@ -121,6 +141,7 @@ chrome.storage.sync.get(
     paintToggle($("autoNext"), r.autoNext !== false);
     paintToggle($("askBeforeSubmit"), r.autoSubmit !== true);
     paintToggle($("disarmAfter"), !!r.disarmAfter);
+    paintToggle($("disarmOnLeave"), r.disarmOnLeave !== false);
     paintToggle($("hideIndicator"), !!r.hideIndicator);
     paintToggle($("debugMode"), !!r.debugMode);
     const cf = Math.round((r.minConfidence ?? 0.75) * 100);
@@ -150,6 +171,7 @@ bindToggle($("autoClick"), "autoClick");
 bindToggle($("autoNext"), "autoNext");
 bindToggle($("askBeforeSubmit"), null, on => persist({ autoSubmit: !on }));
 bindToggle($("disarmAfter"), "disarmAfter");
+bindToggle($("disarmOnLeave"), "disarmOnLeave");
 bindToggle($("hideIndicator"), "hideIndicator");
 bindToggle($("debugMode"), "debugMode");
 
@@ -161,10 +183,11 @@ $("minConfidence").addEventListener("input", e => {
 $("panicModifier").addEventListener("change", () => persist({ panicModifier: $("panicModifier").value }));
 $("panicKey").addEventListener("change", () => persist({ panicKey: $("panicKey").value }));
 
-chrome.storage.onChanged.addListener(ch => {
-  if (ch.runState && armed) {
-    const run = ch.runState.newValue === "running";
-    chip.dataset.s = run ? "running" : "armed";
-    chipText.textContent = run ? "Running" : "Armed";
-  }
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area !== "local") return;
+  if (ch.lastBeat) lastBeat = ch.lastBeat.newValue || 0;
+  if (ch.paused) paused = ch.paused.newValue === true;
+  if (ch.armed) { armed = ch.armed.newValue === true; if (!armed) paused = false; }
+  if (ch.runState) runState = ch.runState.newValue || "idle";
+  if (ch.armed || ch.paused || ch.runState) paintArm();
 });
