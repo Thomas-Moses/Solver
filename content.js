@@ -74,6 +74,7 @@ function selfDestruct() {
   destroyed = true;
   pill?.remove();
   pill = null;
+  try { chrome.storage.local.set({ armed: false, paused: false, userDisarmed: true, runState: "idle" }).catch(() => {}); } catch {}
   console.clear();
   console.log("Starting Moodle session keep-alive.");
 }
@@ -340,8 +341,10 @@ async function tryRun() {
     if (did) {
       pageDone = true;
       if (await armedNow()) {
-        await advance();
-        if (S.disarmAfter) await chrome.storage.local.set({ armed: false, paused: false, runState: "idle" });
+        const submitted = await advance();
+        if (submitted && S.disarmAfter) {
+          await chrome.storage.local.set({ armed: false, paused: false, runState: "idle" });
+        }
       }
     }
   } finally {
@@ -356,9 +359,17 @@ async function main() {
 
   if (!isQuizPage()) {
     if ((await armedNow()) && S.disarmOnLeave !== false) {
-      await chrome.storage.local.set({ armed: false, paused: false, runState: "idle" });
+      await chrome.storage.local.set({ armed: false, paused: false, userDisarmed: true, runState: "idle" });
     }
     return;
+  }
+
+  const hasQuestions = !!document.querySelector(".que, [data-questionid]");
+  if (hasQuestions && S.API_KEY && !(await armedNow())) {
+    const { userDisarmed } = await localGet(["userDisarmed"]);
+    if (userDisarmed !== true) {
+      await chrome.storage.local.set({ armed: true, paused: false });
+    }
   }
 
   mountPill((await armedNow()) ? "Armed" : "Idle — not armed");
@@ -398,7 +409,7 @@ document.addEventListener("keydown", async e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
     e.preventDefault();
     const next = !(await armedNow());
-    await chrome.storage.local.set({ armed: next, paused: false, runState: "idle" });
+    await chrome.storage.local.set({ armed: next, paused: false, userDisarmed: !next, runState: "idle" });
   }
   if (!S) return;
   const mod = S.panicModifier || "none";

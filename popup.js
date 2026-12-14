@@ -51,7 +51,7 @@ armBtn.addEventListener("click", () => {
   armed = !armed;
   if (!armed) paused = false;
   runState = "idle";
-  chrome.storage.local.set({ armed, paused, runState: "idle" });
+  chrome.storage.local.set({ armed, paused, userDisarmed: !armed, runState: "idle" });
   paintArm();
 });
 if (pauseBtn) pauseBtn.addEventListener("click", async () => {
