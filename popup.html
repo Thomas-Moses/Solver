@@ -1,373 +1,173 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html>
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Moodle Solver</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --bg: #f2f6fc;
-      --surface: #ffffff;
-      --surface-soft: #eaf2ff;
-      --accent: #1764e8;
-      --accent-hover: #1054ca;
-      --text: #17263d;
-      --muted: #52647d;
-      --line: #d9e4f3;
-      --success: #147a4a;
-      --danger: #bd2d2d;
-      --focus: #155fdb;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      width: 370px;
-      max-height: 600px;
-      overflow-y: auto;
-      margin: 0;
-      padding: 18px;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      font-size: 14px;
-      line-height: 1.45;
-    }
-
-    button, input, select { font: inherit; }
-    button { color: inherit; }
-    button:focus-visible, input:focus-visible, select:focus-visible {
-      outline: 3px solid rgba(23, 100, 232, .35);
-      outline-offset: 2px;
-    }
-
-    .header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 0 0 16px;
-    }
-
-    .brand {
-      display: flex;
-      flex: 1;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -.02em;
-    }
-
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      flex: none;
-      border-radius: 999px;
-      padding: 6px 10px;
-      background: #e4eaf3;
-      color: #43536b;
-      font-size: 12px;
-      font-weight: 650;
-    }
-
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #8090a6; }
-    .status[data-state="armed"] { background: #e4eeff; color: #174da7; }
-    .status[data-state="armed"] .status-dot { background: var(--accent); }
-    .status[data-state="running"] { background: #def4e8; color: #12663d; }
-    .status[data-state="running"] .status-dot { background: #16824f; }
-
-    .primary {
-      display: flex;
-      width: 100%;
-      min-height: 54px;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      border: 0;
-      border-radius: 14px;
-      background: var(--accent);
-      color: #fff;
-      box-shadow: 0 5px 14px rgba(23, 100, 232, .22);
-      cursor: pointer;
-      font-size: 16px;
-      font-weight: 700;
-      transition: background-color .15s ease, transform .15s ease;
-    }
-
-    .primary:hover { background: var(--accent-hover); }
-    .primary:active { transform: translateY(1px); }
-    .primary[data-armed="1"] { background: var(--danger); box-shadow: 0 5px 14px rgba(189, 45, 45, .18); }
-
-    .shortcut {
-      margin: 9px 0 15px;
-      color: var(--muted);
-      text-align: center;
-      font-size: 12px;
-    }
-
-    kbd {
-      display: inline-block;
-      margin: 0 2px;
-      padding: 1px 6px;
-      border: 1px solid #cbd7e7;
-      border-radius: 5px;
-      background: #fff;
-      color: var(--text);
-      font-family: inherit;
-      font-size: 11px;
-    }
-
-    .divider { height: 1px; margin: 0 0 16px; border: 0; background: var(--line); }
-
-    h2 {
-      margin: 0 0 9px;
-      color: #354761;
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-    }
-
-    .quick-card, .card {
-      margin-bottom: 13px;
-      border: 1px solid var(--line);
-      border-radius: 15px;
-      background: var(--surface);
-    }
-
-    .quick-card { padding: 3px 14px; background: var(--surface-soft); border-color: #dce8f8; }
-    .card { padding: 15px; }
-    .card-title { margin: 0 0 11px; }
-
-    .setting-row {
-      display: flex;
-      min-height: 52px;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 0;
-    }
-
-    .setting-row + .setting-row { border-top: 1px solid #d8e4f5; }
-    .setting-label { flex: 1; min-width: 0; font-size: 14px; }
-    .setting-help { margin-top: 2px; color: var(--muted); font-size: 12px; }
-
-    .toggle {
-      display: inline-flex;
-      flex: none;
-      width: 48px;
-      min-width: 48px;
-      height: 28px;
-      align-items: center;
-      justify-content: flex-start;
-      padding: 3px;
-      border: 0;
-      border-radius: 999px;
-      background: #8795a8;
-      cursor: pointer;
-      transition: background-color .15s ease;
-    }
-
-    .toggle[aria-pressed="true"] { justify-content: flex-end; background: var(--accent); }
-    .toggle-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-
-    label.field-label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; }
-    .key-field { position: relative; margin-bottom: 11px; }
-    .key-field input, select {
-      width: 100%;
-      min-height: 42px;
-      padding: 10px 42px 10px 12px;
-      border: 1px solid #cfdaea;
-      border-radius: 9px;
-      background: #fbfdff;
-      color: var(--text);
-    }
-
-    .key-field input:focus, select:focus { border-color: var(--accent); }
-    .icon-button {
-      position: absolute;
-      top: 50%;
-      right: 5px;
-      display: inline-flex;
-      width: 34px;
-      height: 34px;
-      align-items: center;
-      justify-content: center;
-      transform: translateY(-50%);
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .secondary {
-      min-height: 38px;
-      padding: 8px 13px;
-      border: 1px solid var(--accent);
-      border-radius: 9px;
-      background: #fff;
-      color: #1253bf;
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 650;
-    }
-
-    .secondary:hover { background: #edf4ff; }
-    .test-output { min-height: 18px; margin-top: 8px; color: var(--muted); font-size: 12px; }
-    .test-output[data-kind="success"] { color: var(--success); }
-    .test-output[data-kind="error"] { color: var(--danger); }
-    .diag-output { border-top: 1px solid #e3ecf9; padding-top: 8px; word-break: break-word; }
-
-    .disclosure {
-      display: flex;
-      width: 100%;
-      min-height: 42px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      color: var(--text);
-      cursor: pointer;
-      text-align: left;
-      font-size: 15px;
-      font-weight: 650;
-    }
-
-    .chevron { transition: transform .16s ease; }
-    .disclosure[aria-expanded="true"] .chevron { transform: rotate(180deg); }
-    .advanced-body { margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--surface-soft); }
-    .advanced-body[hidden] { display: none; }
-    .advanced-body select { margin-bottom: 9px; padding-right: 35px; }
-
-    .confidence-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
-    .confidence-head label { font-size: 13px; font-weight: 600; }
-    #cfVal { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
-    #minConfidence { width: 100%; accent-color: var(--accent); }
-
-    .saved {
-      display: flex;
-      min-height: 22px;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      margin: 2px 0 0;
-      color: var(--success);
-      font-size: 12px;
-      opacity: 0;
-      transition: opacity .18s ease;
-    }
-
-    .saved.show { opacity: 1; }
-    .visually-hidden {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
-    }
-  </style>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #eff4fc; --card: #fff; --tint: #e6eefc; --accent: #1a5cf5;
+    --accent-h: #1550d8; --text: #101a2b; --muted: #6b7a90; --line: #dde6f2;
+  }
+  * { box-sizing: border-box; }
+  body { width: 360px; margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+         padding: 16px 16px 20px; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .brand { flex: 1; font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
+  .brand svg { vertical-align: -2px; margin-right: 4px; }
+  #chip { display: flex; align-items: center; gap: 6px; font-size: 11.5px;
+          color: var(--muted); background: #e7ecf5; padding: 5px 10px; border-radius: 20px; }
+  #chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #9aa8bd; }
+  #chip[data-s="armed"] { background: #dfe9ff; color: #1a5cf5; }
+  #chip[data-s="armed"] .dot { background: #1a5cf5; }
+  #chip[data-s="running"] { background: #dcf5e5; color: #14804a; }
+  #chip[data-s="running"] .dot { background: #17a35c; }
+  #armBtn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 9px;
+            padding: 15px; border: 0; border-radius: 12px; background: var(--accent);
+            color: #fff; font: 600 17px inherit; cursor: pointer;
+            box-shadow: 0 3px 10px rgba(26,92,245,.28); }
+  #armBtn:hover { background: var(--accent-h); }
+  #armBtn[data-armed="1"] { background: #d92d20; box-shadow: 0 3px 10px rgba(217,45,32,.25); }
+  .shortcut { text-align: center; font-size: 11.5px; color: var(--muted); margin: 11px 0 14px; }
+  kbd { background: #e4eaf3; border-radius: 4px; padding: 1px 5px; font: 11px inherit; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 0 0 16px; }
+  h3 { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase;
+       color: var(--muted); margin: 0 0 9px; }
+  .tinted { background: var(--tint); border-radius: 14px; padding: 4px 14px; margin-bottom: 14px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+  .row + .row { border-top: 1px solid #d3e0f5; }
+  .row .lbl { flex: 1; font-size: 14.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+          padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin-bottom: 11px; }
+  label.fl { display: block; font-size: 13.5px; margin-bottom: 7px; }
+  .field { position: relative; margin-bottom: 11px; }
+  .field input { width: 100%; padding: 11px 38px 11px 12px; border: 1px solid var(--line);
+                 border-radius: 9px; background: #fbfcfe; font: 13.5px inherit; color: var(--text); }
+  .field input:focus, select:focus { outline: 2px solid rgba(26,92,245,.35); border-color: var(--accent); }
+  #eyeBtn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+            border: 0; background: transparent; cursor: pointer; color: var(--muted); padding: 5px; }
+  .outline { padding: 9px 15px; border: 1.5px solid var(--accent); border-radius: 9px;
+             background: transparent; color: var(--accent); font: 600 13px inherit; cursor: pointer; }
+  .outline:hover { background: #eaf0ff; }
+  #testOut { font-size: 12px; margin-top: 8px; min-height: 15px; }
+  .disclose { width: 100%; display: flex; align-items: center; justify-content: space-between;
+              border: 0; background: transparent; font: 500 15px inherit; color: var(--text);
+              cursor: pointer; padding: 0; }
+  #advBody, #advBody2 { display: none; padding-top: 13px; }
+  #advBody[data-open="1"], #advBody2[data-open="1"] { display: block; }
+  .disclose svg { transition: transform .18s; }
+  .disclose[data-open="1"] svg { transform: rotate(180deg); }
+  select { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px;
+           background: #fbfcfe; font: 13.5px inherit; color: var(--text); margin-bottom: 11px; }
+  .row .sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .cfTop { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  #cfVal { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  #minConfidence { width: 100%; accent-color: var(--accent); }
+  .tg { flex: none; width: 50px; height: 28px; border-radius: 20px; border: 0; cursor: pointer;
+        background: #cfd9e6; display: flex; align-items: center; gap: 4px; padding: 3px;
+        justify-content: flex-start; transition: background .16s; }
+  .tg[data-on="1"] { background: var(--accent); justify-content: flex-end; }
+  .tg .knob { width: 22px; height: 22px; border-radius: 50%; background: #fff;
+              box-shadow: 0 1px 3px rgba(0,0,0,.22); flex: none; }
+  .tg .lab { font-size: 9px; font-weight: 700; color: #7b8aa0; letter-spacing: .02em; }
+  .tg[data-on="1"] .lab { color: #fff; }
+  footer { display: flex; align-items: center; justify-content: center; gap: 6px;
+           font-size: 12.5px; color: var(--accent); opacity: 0; transition: opacity .2s; padding-top: 4px; }
+  footer.show { opacity: 1; }
+</style>
 </head>
 <body>
-  <header class="header">
+  <header>
     <div class="brand">
-      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#1764e8"><path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg>
-      <span>Moodle Solver</span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="#1a5cf5"><path d="M12 2l1.9 5.1L19 9l-5.1 1.9L12 16l-1.9-5.1L5 9l5.1-1.9zM18.5 15l.9 2.6 2.6.9-2.6.9-.9 2.6L17.6 17l-2.6-.9 2.6-.9z"/></svg>Moodle Solver
     </div>
-    <div class="status" id="chip" data-state="off" role="status" aria-live="polite">
-      <span class="status-dot" aria-hidden="true"></span><span id="chipText">Solver off</span>
-    </div>
+    <div id="chip" data-s="off"><span class="dot"></span><span id="chipText">Solver off</span></div>
   </header>
 
-  <button class="primary" id="armBtn" type="button" data-armed="0">
-    <svg id="armIcon" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>
+  <button id="armBtn" data-armed="0">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" id="armIcon"><path d="M4 2.5l9 5.5-9 5.5z"/></svg>
     <span id="armLabel">Start solver</span>
   </button>
-  <div class="shortcut">Shortcut <kbd id="shortcutValue">Set in Chrome</kbd></div>
-  <hr class="divider">
+  <div class="shortcut">Shortcut <kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>J</kbd></div>
+  <hr>
 
-  <main>
-    <section aria-labelledby="quickHeading">
-      <h2 id="quickHeading">Quick behaviour</h2>
-      <div class="quick-card">
-        <div class="setting-row">
-          <span class="setting-label" id="autoNextLabel">Advance pages automatically</span>
-          <button class="toggle" id="autoNext" type="button" aria-labelledby="autoNextLabel" aria-pressed="true"><span class="toggle-thumb" aria-hidden="true"></span></button>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="askBeforeSubmitLabel">Ask before submitting</span>
-          <button class="toggle" id="askBeforeSubmit" type="button" aria-labelledby="askBeforeSubmitLabel" aria-pressed="true"><span class="toggle-thumb" aria-hidden="true"></span></button>
-        </div>
-      </div>
-    </section>
+  <h3>Quick behaviour</h3>
+  <div class="tinted">
+    <div class="row">
+      <div class="lbl">Advance pages automatically</div>
+      <button class="tg" id="autoNext" data-on="1"><span class="knob"></span><span class="lab">ON</span></button>
+    </div>
+    <div class="row">
+      <div class="lbl">Ask before submitting</div>
+      <button class="tg" id="askBeforeSubmit" data-on="1"><span class="knob"></span><span class="lab">ON</span></button>
+    </div>
+  </div>
 
-    <section class="card" aria-labelledby="connectionHeading">
-      <h2 class="card-title" id="connectionHeading">Connection</h2>
-      <label class="field-label" for="apiKey">AI API key</label>
-      <div class="key-field">
-        <input id="apiKey" type="password" placeholder="Paste your API key" autocomplete="off" spellcheck="false">
-        <button class="icon-button" id="eyeBtn" type="button" aria-label="Show API key" aria-pressed="false">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
-        </button>
-      </div>
-      <button class="secondary" id="testBtn" type="button">Test connection</button>
-      <div class="test-output" id="testOut" role="status" aria-live="polite"></div>
-      <div class="test-output diag-output" id="diagLine" role="status" aria-live="polite"></div>
-    </section>
-
-    <section class="card" aria-labelledby="advancedHeading">
-      <button class="disclosure" id="advBtn" type="button" aria-expanded="false" aria-controls="advBody">
-        <span id="advancedHeading">More options</span>
-        <svg class="chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+  <div class="card">
+    <h3>Connection</h3>
+    <label class="fl" for="apiKey">AI API key</label>
+    <div class="field">
+      <input id="apiKey" type="password" placeholder="Paste your key" autocomplete="off">
+      <button id="eyeBtn" title="Show key">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
-      <div class="advanced-body" id="advBody" hidden>
-        <label class="field-label" for="provider">AI provider</label>
-        <select id="provider">
-          <option value="gemini">Gemini</option>
-          <option value="openai">OpenAI</option>
-          <option value="groq">Groq</option>
-        </select>
+    </div>
+    <button class="outline" id="testBtn">Test connection</button>
+    <div id="testOut"></div>
+  </div>
 
-        <label class="field-label" for="modelSelect">AI model</label>
-        <select id="modelSelect" aria-describedby="modelHelp"><option value="">Add an API key to load models</option></select>
-        <div class="visually-hidden" id="modelHelp">Available models are loaded from the selected provider.</div>
-
-        <div class="setting-row">
-          <div class="setting-label"><span id="autoClickLabel">Auto-click</span><div class="setting-help">No Enter needed</div></div>
-          <button class="toggle" id="autoClick" type="button" aria-labelledby="autoClickLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="autoSubmitLabel">Auto-submit at the end</span>
-          <button class="toggle" id="autoSubmit" type="button" aria-labelledby="autoSubmitLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="disarmAfterLabel">Disarm after submitting</span>
-          <button class="toggle" id="disarmAfter" type="button" aria-labelledby="disarmAfterLabel" aria-pressed="false"><span class="toggle-thumb" aria-hidden="true"></span></button>
-        </div>
-
-        <div class="confidence-head">
-          <label for="minConfidence">Confidence floor</label>
-          <output id="cfVal" for="minConfidence">80%</output>
-        </div>
-        <input id="minConfidence" type="range" min="30" max="95" value="80">
+  <div class="card">
+    <button class="disclose" id="advBtn" data-open="1">More options
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 15l6-6 6 6"/></svg>
+    </button>
+    <div id="advBody" data-open="1">
+      <label class="fl" for="provider">AI provider</label>
+      <select id="provider">
+        <option value="openai">OpenAI</option>
+        <option value="groq">Groq</option>
+        <option value="gemini">Gemini</option>
+      </select>
+      <label class="fl" for="modelSelect">AI model</label>
+      <select id="modelSelect"><option value="">—</option></select>
+      <div class="row">
+        <div><div class="lbl">Auto-click</div><div class="sub">No Enter needed</div></div>
+        <button class="tg" id="autoClick" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button>
       </div>
-    </section>
-  </main>
+      <div class="row">
+        <div class="lbl">Auto-submit at the end</div>
+        <button class="tg" id="autoSubmit" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button>
+      </div>
+      <div class="row">
+        <div class="lbl">Disarm after submitting</div>
+        <button class="tg" id="disarmAfter" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button>
+      </div>
+      <div style="padding-top:11px">
+        <div class="cfTop"><span class="lbl">Confidence floor</span><span id="cfVal">75%</span></div>
+        <input id="minConfidence" type="range" min="30" max="95" value="75">
+      </div>
+    </div>
+  </div>
 
-  <footer class="saved" id="saved" role="status" aria-live="polite">
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#147a4a"/><path d="m7 12.5 3.2 3.2L17 9" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span id="savedText">Settings saved</span>
+  <div class="card">
+    <button class="disclose" id="advBtn2" data-open="0">Advanced
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 15l6-6 6 6"/></svg>
+    </button>
+    <div id="advBody2" data-open="0">
+      <div class="row"><div class="lbl">Hide status dot</div>
+        <button class="tg" id="hideIndicator" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button></div>
+      <div class="row"><div class="lbl">Debug logging</div>
+        <button class="tg" id="debugMode" data-on="0"><span class="knob"></span><span class="lab">OFF</span></button></div>
+      <label class="fl" style="margin-top:11px">Panic key</label>
+      <div style="display:flex;gap:8px">
+        <select id="panicModifier" style="margin:0"><option value="none">None</option><option value="ctrl">Ctrl</option><option value="alt">Alt</option><option value="shift">Shift</option><option value="ctrl+alt">Ctrl+Alt</option></select>
+        <select id="panicKey" style="margin:0"><option>F4</option><option>F12</option><option>Esc</option><option>X</option><option>Q</option></select>
+      </div>
+    </div>
+  </div>
+
+  <footer id="saved">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="#1a5cf5"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+    Settings saved
   </footer>
 
   <script src="popup.js"></script>

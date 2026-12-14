@@ -47,7 +47,7 @@ git clone https://github.com/Thomas-Moses/Solver.git
 2. Select your preferred AI **Provider** (OpenAI, Gemini, or Groq).
 3. Paste your **API Key** — models load automatically — and select your desired AI model.
 4. Customize your settings (Auto-Click, Indicator visibility, Debug mode, and custom Self-Destruct panic keybinds).
-5. Click **Save settings**, then **Start solver** on the quiz page.
+5. Settings save automatically on change — then toggle with **Ctrl+J** (or **Start solver** in the popup) on the quiz page.
 
 ---
 
